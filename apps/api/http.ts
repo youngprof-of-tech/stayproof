@@ -1,10 +1,20 @@
 import type { DatabaseReadiness } from "../../packages/application/ports";
 
-function json(status: number, payload: { status: string }, headers?: Record<string, string>) {
-  return Response.json(payload, { status, headers: { "Cache-Control": "no-store", ...headers } });
+function json(
+  status: number,
+  payload: { status: string },
+  headers?: Record<string, string>,
+) {
+  return Response.json(payload, {
+    status,
+    headers: { "Cache-Control": "no-store", ...headers },
+  });
 }
 
-export async function handleApi(request: Request, database: DatabaseReadiness): Promise<Response> {
+export async function handleApi(
+  request: Request,
+  database: DatabaseReadiness,
+): Promise<Response> {
   if (new URL(request.url).pathname !== "/api/health") {
     return json(404, { status: "not_found" });
   }

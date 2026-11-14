@@ -1,6 +1,7 @@
 name = "stayproof"
 main = "apps/api/worker.ts"
 compatibility_date = "2026-11-14"
+compatibility_flags = ["nodejs_compat"]
 
 [assets]
 directory = "./dist"
