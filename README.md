@@ -1,21 +1,21 @@
 # StayProof
 
-StayProof is the Phase 1 foundation for a shortlet asset-protection platform. The shell introduces Verify and Guard Lite. The only API is `GET /api/health`.
+StayProof is a shortlet asset-protection platform. Phase 2 adds account and business onboarding to the Verify and Guard Lite shell.
 
 ## Local development
 
 Use Node.js 22.12+ and npm. From the repository root:
 
 ```sh
-npm install
+npm ci
 npm run db:migrate:local
 npm run build
 npm run dev:worker
 ```
 
-The first verified install should produce package-lock.json. Commit it and use npm ci for subsequent clean installs.
+Before starting Wrangler, copy .dev.vars.example to .dev.vars. Set BETTER_AUTH_SECRET to a fresh cryptographically random secret of at least 32 characters. Use http://127.0.0.1:8787 for BETTER_AUTH_URL and open that exact origin.
 
-In another terminal run `npm run dev` for Vite with hot reload. Open http://localhost:5173 or use http://localhost:8787 to view the built bundle served by Wrangler. Request http://localhost:8787/api/health to check the actual local D1 database. Expect HTTP 200 and `{"status":"ok"}` after migrations. A missing migration or failed query gives HTTP 503. Both commands use Wrangler's default local state under `.wrangler/`. No account, environment variables or credentials are needed locally.
+In another terminal run `npm run dev` for Vite with hot reload. Open http://localhost:5173 or use http://localhost:8787 to view the built bundle served by Wrangler. Request http://localhost:8787/api/health to check the actual local D1 database. Expect HTTP 200 and `{"status":"ok"}` after migrations. A missing migration or failed query gives HTTP 503. Both commands use Wrangler's default local state under `.wrangler/`. The health endpoint needs only the local DB binding. Authentication requires the two settings above. To use the Vite proxy for signed-in development, set BETTER_AUTH_URL to the exact Vite origin and restart Wrangler.
 
 ## Validation
 

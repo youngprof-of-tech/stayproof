@@ -1,1 +1,3 @@
-# Phase 1 has no secrets or runtime variables. Configure the DB binding in Wrangler.
+# Copy to .dev.vars and set a fresh random secret of at least 32 characters.
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=http://127.0.0.1:8787
