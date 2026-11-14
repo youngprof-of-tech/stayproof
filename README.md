@@ -7,11 +7,13 @@ StayProof is the Phase 1 foundation for a shortlet asset-protection platform. Th
 Use Node.js 22.12+ and npm. From the repository root:
 
 ```sh
-npm ci
+npm install
 npm run db:migrate:local
 npm run build
 npm run dev:worker
 ```
+
+The first verified install should produce package-lock.json. Commit it and use npm ci for subsequent clean installs.
 
 In another terminal run `npm run dev` for Vite with hot reload. Open http://localhost:5173 or use http://localhost:8787 to view the built bundle served by Wrangler. Request http://localhost:8787/api/health to check the actual local D1 database. Expect HTTP 200 and `{"status":"ok"}` after migrations. A missing migration or failed query gives HTTP 503. Both commands use Wrangler's default local state under `.wrangler/`. No account, environment variables or credentials are needed locally.
 
