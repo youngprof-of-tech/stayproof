@@ -1,0 +1,4 @@
+dist/
+.wrangler/
+.npm-cache/
+package-lock.json
