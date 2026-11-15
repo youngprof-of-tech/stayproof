@@ -1,5 +1,9 @@
 # Property hierarchy
 
+## Implementation status
+
+Phase 3A implements the hierarchy, shared-area placement, paginated location lists, stable IDs, archive status and backend-enforced company/location scope. Unit relocation is intentionally unavailable because it requires a controlled future workflow. Equipment and facilities remain Phase 3B work.
+
 ## Canonical structure
 
 `Organization → Location/Site → optional Building → Unit/Apartment → Room/Zone`

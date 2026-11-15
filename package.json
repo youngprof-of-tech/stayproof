@@ -13,7 +13,8 @@
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-isolation=none tests/health.test.ts",
+    "test": "node --test --test-isolation=none tests/*.test.ts",
+    "test:phase3a": "node --test tests/phase3a.smoke.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

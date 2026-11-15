@@ -1,6 +1,8 @@
 # Database design
 
-This is the target model, not authorization to create these tables now. D1 and Drizzle are the first adapters. Domain IDs, repositories, timestamps and migrations remain portable to PostgreSQL.
+This document combines the implemented foundation with later target models. D1 and Drizzle are the first adapters. Domain IDs, repositories, timestamps and migrations remain portable to PostgreSQL.
+
+Phase 3A migration `0003_property_hierarchy.sql` implements locations, buildings, units, rooms, shared areas, explicit membership scopes, location assignments and portfolio idempotency. Inventory and later workflow families remain specifications only.
 
 ## Conventions
 

@@ -19,6 +19,7 @@ import {
 } from "react";
 import type { Membership } from "../api/organizations";
 import { Brand } from "./Brand";
+import { Properties } from "./Properties";
 
 type User = { name: string; email: string };
 
@@ -86,6 +87,7 @@ export function Workspace() {
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [properties, setProperties] = useState(false);
 
   async function choose(id: string) {
     const organization = await api<Membership>(
@@ -93,6 +95,7 @@ export function Workspace() {
     );
     setActive(organization);
     setCreating(false);
+    setProperties(false);
     history.replaceState(null, "", "?organization=" + encodeURIComponent(id));
   }
   async function refresh(
@@ -321,7 +324,12 @@ export function Workspace() {
               </span>
             </label>
           )}
-          {creating ? (
+          {properties && active ? (
+            <Properties
+              organization={active}
+              onBack={() => setProperties(false)}
+            />
+          ) : creating ? (
             <form
               className="auth-form organization-form"
               onSubmit={(event) =>
@@ -386,9 +394,16 @@ export function Workspace() {
                 <span className="role-pill">{active.role}</span>
                 <h3>Your organization is ready.</h3>
                 <p>
-                  Verify and Guard Lite will appear here as their operational
-                  tools become available.
+                  Register and navigate your locations, buildings, apartments,
+                  rooms and shared areas.
                 </p>
+                <button
+                  className="button primary-button"
+                  onClick={() => setProperties(true)}
+                >
+                  <Building2 size={17} />
+                  Open Properties
+                </button>
                 <button
                   disabled={busy}
                   className="button secondary-button"
