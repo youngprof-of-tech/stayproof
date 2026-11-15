@@ -1,7 +1,19 @@
 # Migration strategy
 
-Keep DTOs and provider ports independent of the SQL dialect. For PostgreSQL, build a new adapter and versioned schema, preserve IDs, explicitly convert SQLite timestamp and boolean representations, and reconcile constraints and indexes.
+Cloudflare is the initial environment, not a domain boundary. Services depend on repository, object-storage, notification and device ports. Adapters own Drizzle schemas, SQL dialect behavior and bindings.
 
-Rehearse with a protected D1 export and a staging import. Validate row counts, tenant-level relationships and sampled record integrity. Verify private object references and maintain account continuity through compatible credentials or a planned re-enrollment. Protect export access and retain backups according to the recovery policy.
+## Change process
 
-Schedule a write freeze or a measured delta replication window. Verify reconciliation before switching traffic. Define rollback before accepting writes on the new system. After writes resume, rollback requires reconciliation of the new writes. Rehearse restore and document actual recovery time and data-loss window before production use.
+1. Expand with compatible columns, tables or indexes.
+2. Deploy code that reads old and new shapes.
+3. Backfill in bounded, restartable batches with verification.
+4. Switch reads after an observation window.
+5. Contract in a later release with backup and rollback evidence.
+
+Never edit an applied migration. Test fresh and upgrade paths. Large indexes and backfills require measured staging runs.
+
+## D1 to PostgreSQL
+
+Preserve stable text IDs, UTC timestamps, organization keys and portable constraints. Avoid SQLite-specific business rules and implicit date/boolean behavior. A controlled migration exports consistent snapshots, verifies counts and relationships, imports in dependency order, rebuilds indexes, samples aggregates and switches repository adapters. PostgreSQL row-level security may strengthen isolation but never replaces application authorization.
+
+Evidence metadata stores provider-neutral object keys, not public URLs. Object migration verifies digests before adapter cutover. DNS, secrets, queues and scheduled jobs need an explicit cutover inventory. Record recovery objectives and rehearse restore before evidence production.

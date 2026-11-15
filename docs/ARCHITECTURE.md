@@ -1,7 +1,99 @@
-# Architecture
+# StayProof architecture
 
-One Cloudflare Worker serves the production Vite bundle and same-origin API. Vite proxies API calls to Wrangler during development. React and Tailwind are presentation concerns. The Worker composes the HTTP handler with a Drizzle D1 adapter. Application ports use standard TypeScript and Web types so another host can supply a replacement adapter.
+## System shape
 
-Future private evidence storage may use R2. Identity and organization authorization arrive in Phase 2 after evaluating portable authentication and production CPU budgets. Hardware ingestion and notification delivery are separate future adapters. No credentials are required for Phase 1 local development.
+StayProof remains a modular monolith. A React/Vite client calls a same-origin Cloudflare Worker API. The Worker composes application services with D1/Drizzle, Better Auth and future private-storage and notification adapters. This reduces operational complexity while keeping domain rules portable.
 
-The full PRD describes release features. The roadmap governs implementation order. A free plan is a starting cost assumption, and the 5,000-user goal is a planning input pending workload measurement. PostgreSQL portability means replacing dialect-specific adapters and migrations while retaining application contracts, identifiers and business rules.
+```mermaid
+flowchart LR
+  UI[React client] --> HTTP[Worker HTTP adapter]
+  HTTP --> APP[Application services]
+  APP --> AUTH[Identity and authorization ports]
+  APP --> DATA[Repository ports]
+  APP --> FILES[Private evidence storage port]
+  APP --> NOTICE[Notification port]
+  APP --> DEVICE[Future hardware event port]
+  DATA --> D1[(D1 / SQLite)]
+  FILES -. future .-> R2[(Private object storage)]
+  DEVICE -. later .-> HW[Gateway and tag adapters]
+```
+
+Business logic must not accept a Cloudflare binding or database row shape directly. HTTP adapters validate requests and obtain authenticated identity. Application services enforce authorization and invariants. Infrastructure adapters translate ports to providers.
+
+## Domain boundaries
+
+- **Identity and tenancy** owns users, organizations, memberships and sessions.
+- **Access scope** owns organization roles, location assignments and job assignments.
+- **Portfolio** owns locations, buildings, units, rooms, shared areas and listing references.
+- **Inventory** owns assets, fixtures, condition subjects, consumable definitions, operational-check definitions and facilities.
+- **Turnover** owns cleaning jobs, assignments, inspection instances, template versions, submission and review.
+- **Occupancy condition** owns lightweight stay references, guest issue reports and pre/post-stay comparisons.
+- **Evidence** owns private originals, derived variants, metadata and authorized delivery.
+- **Discrepancy** owns observations under investigation, findings and resolutions.
+- **Maintenance basics** owns facility/asset service observations and work history at the depth approved for Phase 5.
+- **Guard Lite** later associates devices and events with Inventory records. It has no duplicate asset catalog.
+
+Boundaries may share one database and deployment. They communicate through stable IDs and application contracts, avoiding premature services.
+
+## Hierarchy and inventory relationships
+
+```mermaid
+erDiagram
+  ORGANIZATION ||--o{ LOCATION : operates
+  LOCATION ||--o{ BUILDING : contains
+  LOCATION ||--o{ UNIT : may_contain_directly
+  BUILDING ||--o{ UNIT : contains
+  UNIT ||--o{ ROOM : subdivides
+  LOCATION ||--o{ SHARED_AREA : owns
+  BUILDING ||--o{ SHARED_AREA : owns
+  UNIT ||--o{ LISTING_REFERENCE : maps_to
+  ORGANIZATION ||--o{ INVENTORY_RECORD : owns
+  INVENTORY_RECORD ||--o{ INVENTORY_PLACEMENT : placed_at
+  INVENTORY_RECORD ||--o{ FACILITY_SERVICE_LINK : serves
+  UNIT ||--o{ CLEANING_JOB : receives
+  UNIT ||--o{ OCCUPANCY_REFERENCE : hosts
+  INSPECTION ||--o{ OBSERVATION : records
+  OBSERVATION ||--o{ EVIDENCE_ITEM : supports
+```
+
+Every tenant row carries `organization_id`, even when it can be reached through another tenant row. This supports bounded authorization queries and PostgreSQL row-level security later. Parent IDs must resolve inside the same organization. Units may reference either a building or a location-level standalone placement. Database constraints and service validation enforce exactly one valid parent strategy.
+
+Inventory uses separate subtype tables or focused entities for fields that differ materially. A shared facility is owned once and linked through service relationships. Placement describes where a record physically resides. Service links describe what it supports.
+
+## Authorization flow
+
+1. Validate the authenticated server-managed session.
+2. Resolve organization membership from the session user. Ignore claimed roles from the client.
+3. Load the requested resource with organization scope in the query.
+4. Resolve company-wide capability, location assignment or job assignment as required.
+5. Enforce operation-specific policy and resource state.
+6. Write business data and its audit event atomically where the provider permits.
+
+Authorization helpers should return a scope object containing organization, permitted locations and relevant assignments. Repositories accept this scope or explicit organization/location keys. They do not expose unrestricted `findById` methods to request handlers.
+
+## Evidence processing
+
+The API creates an upload intent after authorization and size/type validation. Private storage receives the original under an opaque key. A trusted processing job validates decodability, strips unsafe metadata from derivatives, creates square thumbnails and optimized display variants, and records dimensions, digest and completion state. The source remains unchanged.
+
+Evidence records store trusted server receipt time, optional device-reported capture time, timezone/offset metadata and source. Comparisons join observation stages rather than mutating images. Delivery uses authorized, short-lived access or a streaming endpoint. Failed processing and missing required evidence are explicit states.
+
+Offline drafts remain client-local until submission. Every mutation uses an idempotency key. The server returns the canonical result for a replay. Conflicts produce a reviewable response instead of last-write-wins replacement.
+
+## Audit and change model
+
+Operational tables may update current state, while append-only audit events record actor, organization, scope, action, target, request correlation, server time and safe change metadata. Evidence and approved baselines use versioned corrections. High-risk requests may create a pending change reviewed by a different authorized user when policy requires it. See [Change management](CHANGE_MANAGEMENT.md).
+
+## Deployment and evolution
+
+Cloudflare is the initial adapter set, not a domain dependency. D1 free-tier constraints do not define the architecture. Separate development, staging and production bindings. Use version-controlled migrations, staged indexes and backward-compatible expand/migrate/contract releases.
+
+PostgreSQL migration replaces repositories and migrations while preserving domain IDs, API contracts and authentication continuity. Private file keys remain provider-neutral. Future Guard Lite ingestion enters through a device-event adapter, validates device identity and emits normalized observations linked to existing assets.
+
+## Known risks
+
+- D1 lacks general interactive transactions. Batch atomicity and state-machine design must be verified for each multi-write workflow.
+- Deep hierarchy filters can produce expensive joins. Store tenant and scope keys explicitly and benchmark query plans.
+- Evidence storage, processing and egress can dominate cost.
+- Offline synchronization introduces duplicate and conflict risks.
+- Audit append-only behavior is an application and access-control property unless later strengthened with external anchoring.
+- Expanded scope can create unusable workflows. Phase prompts must preserve simple defaults and test the one-apartment path.

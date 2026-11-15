@@ -1,5 +1,44 @@
-# Database
+# Database design
 
-D1 is the initial SQLite database. Wrangler applies numbered SQL files and records migration history. The Drizzle schema mirrors the migration. The foundation table contains one version marker, checked by readiness. Keep migration files immutable after release and add a new migration for every schema change.
+This is the target model, not authorization to create these tables now. D1 and Drizzle are the first adapters. Domain IDs, repositories, timestamps and migrations remain portable to PostgreSQL.
 
-Future tenant tables should use application-generated stable IDs and explicit foreign keys, with unique memberships and composite tenant-scoped indexes. Review SQLite typing, boolean and timestamp representation, D1 batch semantics and PostgreSQL transaction equivalents before adding business schemas. Test every migration on an empty database and against a representative upgraded database.
+## Conventions
+
+- Use application-generated opaque text IDs and UTC ISO timestamps.
+- Store `organization_id` on every tenant-owned row and validate parents inside that organization.
+- Retire referenced operational records instead of deleting them.
+- Use explicit foreign keys, optimistic versions and idempotency keys.
+- Africa/Lagos is the default display timezone, never a replacement for UTC.
+
+## Table families
+
+| Family        | Intended records                                                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Identity      | existing users, accounts, sessions and verification tokens                                                            |
+| Access        | organizations, memberships, role, location and job assignments                                                        |
+| Portfolio     | locations, buildings, units, rooms, shared areas and listing references                                               |
+| Inventory     | common inventory identity plus separate asset, fixture, condition, consumable, operational-check and facility details |
+| Relationships | inventory placements and facility service links                                                                       |
+| Turnover      | cleaning jobs, template versions/items, inspections, observations and submissions                                     |
+| Occupancy     | lightweight stay references and guest issue reports                                                                   |
+| Evidence      | originals, derived variants and processing state                                                                      |
+| Investigation | discrepancies, events, findings and resolutions                                                                       |
+| Governance    | append-only audit events and pending high-risk changes                                                                |
+
+`inventory_records` holds shared identity fields only. Kind-specific fields belong in one matching detail table. Observations reference persistent records and never clone them. A shared facility has one identity and several service links. Placement describes where it is. Service coverage describes what it supports.
+
+Locations own buildings, standalone units and shared areas. A unit has either a building parent or a direct location parent. Rooms belong to units. Parent and service-link targets must share the organization.
+
+## Workflow integrity
+
+Cleaning jobs and occupancy references use distinct state machines. Final inspections are immutable except through linked correction versions. Evidence attaches to an authorized observation or issue. Discrepancies begin as neutral observations. Findings record conclusions separately and never infer cleaner or guest fault from a difference alone.
+
+## Index and migration plan
+
+- Unique membership per organization and user.
+- Composite tenant indexes beginning with `organization_id`.
+- Location/status indexes for portfolio and jobs.
+- Subject/stage/time indexes for comparisons.
+- Unique idempotency key per organization and operation family.
+
+Dashboard totals are projections from authoritative records and expose freshness. Migrations are ordered, immutable after deployment and tested against empty and upgraded fixture databases. Prefer expand, backfill, switch and contract. D1 batch atomicity must be tested per workflow.

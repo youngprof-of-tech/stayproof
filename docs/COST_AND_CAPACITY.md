@@ -1,7 +1,18 @@
 # Cost and capacity
 
-5,000 registered users and a path to 20,000+ are planning targets. Registered users alone do not predict request rate. For a first model, assume 20% daily active and 30 API calls per active user. That yields 30,000 daily calls at 5,000 registered users and 120,000 at 20,000, before health probes, jobs or devices. Replace these assumptions with pilot measurements and test shift-change bursts.
+StayProof targets 5,000 registered users initially and a credible path beyond 20,000. Free tiers support early validation, not the architecture or service promise.
 
-Budget Worker requests and CPU, D1 reads/writes and storage, evidence storage and egress, notification delivery, and gateways independently. Gateway traffic scales with connected devices and event frequency. Avoid sending every advertisement to the backend. Photos can dominate storage. Budget separately for backups and incident recovery.
+Capacity depends on active organizations, portfolio size, turnovers, observations, evidence bytes, processing and authorized views. An illustrative scenario of 500 units, 15 monthly turnovers, 12 photos per turnover and 2.5 MB per photo produces about 225 GB of originals monthly before derivatives or expiry. This is sensitivity analysis, not a forecast.
 
-Measure CPU, p95 request latency, rows scanned, stored bytes and peak traffic per workflow. Review [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) before setting budgets. Upgrade capacity when forecasts or measured load require it. No cost or throughput benchmark has been established yet.
+Track API peaks, D1 rows/writes/latency, storage growth, processing failures, egress, sessions, audit growth and queue delay. Alert against paid-plan limits and measured headroom.
+
+## Controls and checkpoints
+
+- Deliver optimized variants while originals remain private.
+- Generate only required sizes and use authorized direct upload where safe.
+- Deduplicate retries with idempotency without merging distinct evidence.
+- Keep one shared-facility record rather than copies per unit or inspection.
+- Apply retention only under approved policy.
+- Add indexes and projections from measured demand.
+
+Before 5,000 users, load-test scoped lists, job queues and migration time. Before evidence production, test concurrency, processing recovery and storage budget. Before 20,000 users, revisit write contention, hot organizations, projection lag, backup time and PostgreSQL migration triggers.

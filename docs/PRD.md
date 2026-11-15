@@ -1,27 +1,104 @@
-# StayProof product requirements
+# StayProof master product requirements
 
-StayProof helps Nigerian shortlet operators document valuable assets, compare condition across stays and investigate discrepancies. Verify is the software MVP. Guard Lite is an optional hardware-assisted pilot following physical validation.
+## Product purpose
 
-## Users and workflows
+StayProof helps shortlet companies maintain accountable records of properties, valuable assets, cleaning work, condition evidence and operational changes. StayProof Verify is the software product. StayProof Guard Lite is a later optional hardware-assisted extension that reuses Verify inventory records after physical validation.
 
-- Owners configure their organization, manage access and review evidence. Admins manage assigned operational settings. Managers maintain portfolios and review inspections and incidents. Cleaners perform assigned inspections. Security staff review assigned Guard Lite events. Every grant is scoped to an organization and, where applicable, a property assignment.
-- Verify registers properties, units and assets with private photos and serial numbers. An operator labels each asset with a QR identifier. Authorized staff scan or search to identify it, record check-in and check-out condition, and report missing or damaged items. Managers review discrepancies and retain attributable evidence and audit history.
-- Guard Lite associates optional Minew MBT01 tags with assets, receives observations from an ESP32 gateway and can correlate optional door sensor readings. Authorized owners and security staff receive tamper and device-health notifications. Future adapters may support other BLE, RFID and GPS devices.
+StayProof supports one-apartment operators and multi-location portfolios without making the simple case feel enterprise-heavy. It documents observations and review decisions. It does not guarantee theft prevention, authenticate device-reported capture times, or infer fault merely because a change was discovered after a stay or cleaning job.
 
-## Business and quality requirements
+## Product boundaries
 
-- Every tenant read and write requires server-side membership and operation-specific authorization. QR identifiers carry no credentials and confer no access by themselves.
-- Evidence is private. Record actor, timestamp, organization and action for material changes. Preserve original evidence during review and define retention, deletion and export policies before the pilot.
-- Record missing or damaged status as an operator observation. BLE readings alone cannot establish exit crossing or guarantee theft prevention. Duplicate gateway observations must be safe to retry.
-- Support mobile use on intermittent connections. Show explicit retry and failure states, avoid duplicate writes, and test on representative Android devices. Use keyboard-operable controls and accessible labels.
-- Plan for 5,000 registered users initially and validate peak workload before expanding to 20,000+. Maintain versioned schemas and test restoration and export before onboarding customers.
+Verify covers organization access, property hierarchy, reusable inventory, inspections, cleaning accountability, guest-stay condition references, discrepancies, incidents and operational visibility. It is not initially a booking engine, full computerized maintenance-management system, payroll product or automatic deduction service.
 
-## Acceptance gates
+Guard Lite may later associate supported tags and gateways with the same asset records. BLE observations, door-sensor readings and device-health events remain signals requiring context. Hardware functionality and commercial claims require physical testing.
 
-- Automated tenant-isolation tests deny every cross-organization read and write in the supported role matrix.
-- A pilot operator completes one full check-in/check-out cycle on a phone and can trace a discrepancy to its asset, evidence, actor and timestamp.
-- Repeating a retried inspection submission or simulated event creates one logical record. Unauthorized evidence requests fail.
-- Before a Guard Lite pilot, record detection rate, false-alert rate, latency and reconnect recovery on representative sites and agree release thresholds based on the measurements.
-- Before a commercial launch, complete a restore rehearsal and document actual recovery time and recoverable data window.
+## Users and access
 
-These are proposed product acceptance gates. Operator adoption, connectivity, radio conditions, data retention requirements and notification delivery costs remain risks to validate. Phase 1 delivers the engineering foundation described in the roadmap.
+- **Owner** controls the company, sees the whole portfolio and manages high-risk policy.
+- **Company-wide manager** operates across all authorized company locations.
+- **Location manager** operates only assigned locations.
+- **Cleaner** performs assigned jobs and sees the minimum relevant unit, template and evidence context.
+- **Cleaning-company personnel** work through an organization and job assignment while their individual submitting identity remains attributable.
+- **Maintenance personnel** see assigned equipment, faults and maintenance work.
+- **Security personnel** see assigned incidents and later Guard Lite information.
+
+One user may belong to several companies and hold appropriate assignments across several locations. Roles establish capabilities. Organization membership, location assignment and job assignment establish scope. See [Roles and permissions](ROLES_AND_PERMISSIONS.md).
+
+## Physical and commercial model
+
+The hierarchy is Organization → Location/Site → optional Building → Unit/Apartment → Room/Zone. A location is a geographical operating site. A building is a physical structure within a location. A unit is a rentable accommodation. A room or zone is an inspection and inventory subdivision. Third-party booking listings reference units and do not replace them.
+
+A standalone apartment can be represented by one location and one unit without requiring a building. Shared areas belong to a location or building. See [Property hierarchy](PROPERTY_HIERARCHY.md).
+
+## Inventory model
+
+The product distinguishes reusable records with different behavior:
+
+- Assets are durable movable items such as televisions, consoles, appliances and furniture.
+- Fixtures are attached items such as mirrors, locks, taps and cabinets.
+- Condition subjects represent surfaces or areas such as walls, floors, bathrooms and upholstery.
+- Consumable definitions and stock observations cover replaceable supplies without treating each unit as a serialized asset.
+- Operational checks capture service state such as Wi-Fi, water, electricity or air conditioning.
+- Facilities represent shared equipment and common infrastructure such as generators, pumps, gates, CCTV and pools.
+
+Permanent records persist across inspections. An observation records condition at a point in a workflow. Evidence attaches to the observation. Photographs never create replacement asset records.
+
+Shared facilities have one persistent record at their owning location or building. Explicit service links identify the buildings or units served. Phase 3 includes basic identity, condition and service relationships. Maintenance depth stays limited until Phase 5.
+
+## Core workflows
+
+### Portfolio setup
+
+An authorized owner or manager creates locations, optional buildings, units and rooms. The interface offers a fast path for a single standalone apartment. Authorized users add shared areas, reusable assets, fixtures, facilities and reference-condition records.
+
+### Cleaning turnover
+
+A job moves through assigned, arrived, before-inspection complete, cleaning in progress, after-inspection complete, submitted, reviewed and approved/correction/investigation states. A cleaner submission is attributable work evidence. Manager approval creates the approved guest-ready baseline only when configured requirements pass. See [Inspection and turnover](INSPECTION_AND_TURNOVER.md).
+
+### Guest-stay condition
+
+A lightweight occupancy reference links a unit, expected period and optional external booking reference. The system compares the approved pre-arrival baseline, guest-reported initial issues and post-checkout observations. Guest-stay inspections remain distinct from cleaning inspections. Discovery timing does not determine responsibility.
+
+### Discrepancy and investigation
+
+Authorized staff can open a discrepancy for missing assets, damage, incomplete work, equipment failure, shared-facility fault or unexpected evidence changes. Records distinguish observation, allegation, investigation, finding and resolution. Findings may be supported or inconclusive. The system preserves unverified intervals and never automatically labels a person at fault.
+
+## Evidence requirements
+
+Evidence is private and authorization-scoped. Preserve originals in private storage. Generate square thumbnails and optimized display variants. Present before and after evidence together with stage, actor, server receipt time, device-reported capture time and timezone. Render display overlays without modifying originals. Support multiple photographs, explicit missing-photo states, enlargement, zoom, navigation and a historical timeline. See [Evidence and comparison](EVIDENCE_AND_COMPARISON.md).
+
+For Nigerian locations, display time in Africa/Lagos unless the location has another IANA timezone. Store server receipt time independently from the optional device capture time and its provenance.
+
+## Dashboard requirements
+
+Owners see portfolio-wide summaries. Managers see only authorized locations. Future dashboards support filters by location, building, unit and date and show truthful operational states for shared equipment, upcoming turnovers, cleaning reviews, guest-ready units, incomplete inspections, discrepancies, incidents, maintenance issues and assigned personnel. Empty states must never fabricate counts, assets or alerts.
+
+## Security and integrity
+
+All sensitive operations require authenticated server-side authorization. Audit events are append-oriented and attributable. Historical evidence is not silently overwritten. Corrections are versioned. High-risk actions such as evidence removal, asset retirement, assignment expansion and sensitive exports may require configured independent review and notification. Routine inspection submission does not require two-person approval. See [Security](SECURITY.md) and [Change management](CHANGE_MANAGEMENT.md).
+
+## Non-functional requirements
+
+- Mobile-first operation on entry-level Android devices with large targets, minimal typing and accessible controls.
+- Safe offline drafts for inspection workflows, with explicit sync state, idempotency keys and conflict handling.
+- Stable IDs, versioned migrations, bounded queries and composite tenant/scope indexes.
+- Provider boundaries for database, private storage, notifications, authentication and hardware.
+- Optimized images, thumbnails and lazy loading to control bandwidth and storage.
+- Tested exports, restore rehearsals and a credible D1-to-PostgreSQL path.
+- Approximately 5,000 registered users initially, with measurements guiding growth to 20,000+.
+
+## Delivery status and roadmap boundary
+
+Phases 0–2 established documentation, engineering foundation, authentication, organizations and foundational Owner access. Expanded future requirements do not reclassify that completed work. Each later coding phase needs a limited implementation prompt and measurable acceptance criteria. See [Roadmap](ROADMAP.md).
+
+## Product-level acceptance gates
+
+- Automated tests deny cross-organization, unauthorized cross-location and unauthorized job access for supported roles.
+- A one-apartment owner can create their hierarchy without creating a building and can later expand it without data replacement.
+- A shared generator has one record and can identify every building or unit it serves.
+- Repeated submission with the same idempotency key creates one logical job, inspection or observation.
+- A manager can trace an approved guest-ready baseline to job, inspections, observations, evidence, actors and server receipt times.
+- Before/after comparison never alters originals and clearly distinguishes server time from device-reported time.
+- An investigation preserves prior observations, evidence and unverified intervals and supports an inconclusive result.
+- A location manager cannot access another location without an explicit assignment.
+- Before commercial pilot, export and restore are rehearsed and measured. Before Guard Lite claims, representative physical tests establish detection, false-alert, latency and recovery results.
