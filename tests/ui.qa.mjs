@@ -28,7 +28,11 @@ try {
     );
     const heading = page.getByRole("heading", { name: "Welcome back" });
     await heading.waitFor({ state: "visible", timeout: 10_000 });
-    assert.equal(await heading.isVisible(), true, `sign-in heading at ${width}px`);
+    assert.equal(
+      await heading.isVisible(),
+      true,
+      `sign-in heading at ${width}px`,
+    );
     assert.equal(await page.getByLabel("Email address").isVisible(), true);
     assert.equal(
       await page.getByLabel("Password", { exact: true }).isVisible(),
@@ -49,7 +53,9 @@ try {
     await context.close();
   }
 
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
   const page = await context.newPage();
   await page.goto(baseURL, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Create an account" }).click();

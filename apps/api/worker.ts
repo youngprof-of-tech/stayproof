@@ -1,8 +1,20 @@
 import { betterAuth } from "better-auth";
 import { d1Readiness } from "./adapters/d1";
 import { d1Organizations } from "./adapters/organizations";
+import { d1Portfolio } from "./adapters/portfolio";
 import { handleApi } from "./http";
 import { authorizeOrganization, businessInput } from "./organizations";
+import {
+  buildingInput,
+  canManage,
+  locationAssignmentInput,
+  locationInput,
+  roomInput,
+  sharedAreaInput,
+  unitInput,
+  updateInput,
+  type PortfolioKind,
+} from "./portfolio";
 
 interface Env {
   DB: D1Database;
@@ -125,6 +137,123 @@ export default {
           { id: await organizations.create(session.user.id, input.data) },
           201,
         );
+      }
+      const portfolioMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/portfolio(?:\/([^/]+))?(?:\/([^/]+))?$/,
+      );
+      if (portfolioMatch) {
+        const organizationId = decodeURIComponent(portfolioMatch[1]);
+        const resource = portfolioMatch[2] as
+          PortfolioKind | "hierarchy" | "location-assignments" | undefined;
+        const resourceId = portfolioMatch[3]
+          ? decodeURIComponent(portfolioMatch[3])
+          : undefined;
+        const portfolio = d1Portfolio(env.DB);
+        const scope = await portfolio.scope(session.user.id, organizationId);
+        if (!scope) return json({ error: "Portfolio not found." }, 404);
+        if (request.method === "GET" && !resource) {
+          const query = new URL(request.url).searchParams;
+          const limit = Math.min(
+            Math.max(Number.parseInt(query.get("limit") ?? "24", 10) || 24, 1),
+            50,
+          );
+          const items = await portfolio.list(scope, query.get("cursor"), limit);
+          return json({
+            items,
+            nextCursor:
+              items.length === limit
+                ? (items.at(-1) as { id: string }).id
+                : null,
+          });
+        }
+        if (
+          request.method === "GET" &&
+          resource === "hierarchy" &&
+          resourceId
+        ) {
+          const result = await portfolio.hierarchy(scope, resourceId);
+          return result
+            ? json(result)
+            : json({ error: "Location not found." }, 404);
+        }
+        if (request.method === "GET" && resource === "units" && resourceId) {
+          const result = await portfolio.unit(scope, resourceId);
+          return result
+            ? json(result)
+            : json({ error: "Unit not found." }, 404);
+        }
+        if (request.method === "POST" && resource === "location-assignments") {
+          if (scope.role !== "owner") return json({ error: "Forbidden." }, 403);
+          const parsed = locationAssignmentInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!parsed.success)
+            return json({ error: "Check the assignment and try again." }, 400);
+          return (await portfolio.assignLocation(
+            scope,
+            parsed.data.userId,
+            parsed.data.locationId,
+          ))
+            ? json({ assigned: true }, 201)
+            : json({ error: "Manager or location not found." }, 404);
+        }
+        const schemas = {
+          locations: locationInput,
+          buildings: buildingInput,
+          units: unitInput,
+          rooms: roomInput,
+          "shared-areas": sharedAreaInput,
+        } as const;
+        if (resource && resource in schemas && request.method === "POST") {
+          if (!canManage(scope)) return json({ error: "Forbidden." }, 403);
+          if (resource === "locations" && scope.locationIds !== null)
+            return json({ error: "Forbidden." }, 403);
+          const parsed = schemas[resource as PortfolioKind].safeParse(
+            await request.json().catch(() => null),
+          );
+          const idempotencyKey = request.headers.get("Idempotency-Key");
+          if (!parsed.success || !idempotencyKey || idempotencyKey.length > 100)
+            return json(
+              { error: "Check the property information and try again." },
+              400,
+            );
+          try {
+            const result = await portfolio.create(
+              scope,
+              resource as PortfolioKind,
+              parsed.data,
+              idempotencyKey,
+            );
+            return json(result, result.replayed ? 200 : 201);
+          } catch {
+            return json({ error: "The selected parent is unavailable." }, 400);
+          }
+        }
+        if (
+          resource &&
+          resourceId &&
+          resource in schemas &&
+          request.method === "PATCH"
+        ) {
+          if (!canManage(scope)) return json({ error: "Forbidden." }, 403);
+          const parsed = updateInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!parsed.success)
+            return json(
+              { error: "Check the property information and try again." },
+              400,
+            );
+          return (await portfolio.update(
+            scope,
+            resource as PortfolioKind,
+            resourceId,
+            parsed.data,
+          ))
+            ? json({ id: resourceId })
+            : json({ error: "Property record not found." }, 404);
+        }
+        return json({ error: "Method not allowed." }, 405);
       }
       if (request.method === "GET") {
         const membership = await authorizeOrganization(

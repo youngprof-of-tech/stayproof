@@ -1,6 +1,6 @@
 # StayProof
 
-StayProof is a shortlet asset-protection platform. Phase 2 adds account and business onboarding to the Verify and Guard Lite shell.
+StayProof is a shortlet accountability platform. Phase 3A adds an authenticated multi-location property hierarchy to the account and organization foundation.
 
 ## Local development
 
@@ -24,6 +24,7 @@ npm run format:check
 npm run lint
 npm run typecheck
 npm test
+npm run test:phase3a # requires an isolated local Worker; see Phase 3A report
 npm run build
 npm run build:worker
 ```
@@ -32,6 +33,7 @@ npm run build:worker
 
 - `apps/web` holds the React shell and Tailwind styles.
 - `apps/api` holds the Worker entry point, HTTP handler and Drizzle D1 adapter.
+- `apps/api/portfolio.ts` defines portable property validation and repository contracts. The D1 adapter enforces tenant and location scope.
 - `packages/application` holds provider interfaces using standard TypeScript and Web types.
 - `migrations` holds reviewed D1 SQL. `tests` covers the portable HTTP handler.
 

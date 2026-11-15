@@ -846,3 +846,218 @@ footer .brand img {
     transition-duration: 0.01ms !important;
   }
 }
+
+.properties-panel {
+  display: grid;
+  gap: 1rem;
+}
+.property-topbar,
+.detail-heading,
+.property-actions,
+.property-breadcrumbs,
+.unit-facts {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.property-topbar h3,
+.detail-heading h4 {
+  margin: 0;
+  color: var(--brand-900);
+}
+.icon-button {
+  min-width: 42px;
+  min-height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: white;
+  color: var(--brand-700);
+  cursor: pointer;
+}
+.property-breadcrumbs {
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.property-breadcrumbs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--brand-700);
+  cursor: pointer;
+}
+.property-actions {
+  flex-wrap: wrap;
+}
+.property-actions .button,
+.properties-panel > .button,
+.detail-heading .button {
+  width: auto;
+  padding-inline: 1rem;
+}
+.property-form {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: #f7faf8;
+}
+.property-form h4,
+.property-form p {
+  margin: 0;
+}
+.property-field {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.property-field input,
+.property-field select {
+  min-height: 46px;
+  width: 100%;
+  border: 1px solid #b8c6c0;
+  border-radius: var(--radius-sm);
+  padding: 0 0.75rem;
+  background: white;
+  color: var(--text);
+}
+.location-grid {
+  display: grid;
+  gap: 0.7rem;
+}
+.location-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.25rem 0.7rem;
+  align-items: center;
+  width: 100%;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: white;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.location-card strong,
+.location-card span:not(.property-icon),
+.location-card small {
+  grid-column: 2;
+}
+.location-card span:not(.property-icon),
+.location-card small,
+.detail-heading p,
+.muted-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.location-card > svg {
+  grid-column: 3;
+  grid-row: 1 / 4;
+}
+.property-icon {
+  width: 40px;
+  height: 40px;
+  grid-row: 1 / 4;
+  display: grid;
+  place-items: center;
+  border-radius: 0.7rem;
+  background: #e8f4e0;
+  color: var(--brand-700);
+}
+.empty-property {
+  padding: 2rem;
+  border: 1px dashed #aebdb7;
+  border-radius: var(--radius-md);
+  text-align: center;
+  color: var(--muted);
+}
+.empty-property h4,
+.empty-property p {
+  margin: 0.5rem 0 0;
+}
+.detail-heading {
+  align-items: flex-start;
+}
+.detail-heading > div {
+  flex: 1;
+}
+.hierarchy-section {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+}
+.hierarchy-section h5 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--brand-900);
+}
+.hierarchy-section h5 svg,
+.hierarchy-section button svg,
+.static-row svg {
+  width: 17px;
+}
+.hierarchy-group {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.8rem;
+  border-left: 3px solid var(--brand-600);
+  background: #f5f8f6;
+}
+.hierarchy-section button,
+.static-row {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: white;
+  color: var(--text);
+  text-align: left;
+}
+.hierarchy-section button {
+  cursor: pointer;
+}
+.hierarchy-section button svg:last-child,
+.static-row span {
+  margin-left: auto;
+  color: var(--muted);
+}
+.unit-facts {
+  flex-wrap: wrap;
+}
+.unit-facts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 99px;
+  background: #edf3ef;
+  color: var(--brand-900);
+  font-size: 0.72rem;
+  text-transform: capitalize;
+}
+@media (min-width: 901px) {
+  .workspace-card:has(.properties-panel) {
+    margin-left: -12%;
+    width: 124%;
+  }
+}
+@media (max-width: 620px) {
+  .property-actions .button {
+    width: 100%;
+  }
+}
