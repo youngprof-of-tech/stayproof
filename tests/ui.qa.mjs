@@ -194,6 +194,29 @@ try {
         .count(),
       1,
     );
+    if (width === 360) {
+      await page.locator(".account-menu summary").click();
+      const menuBounds = await page
+        .locator(".account-menu > div")
+        .boundingBox();
+      assert.ok(menuBounds, "mobile account menu should be visible");
+      assert.ok(
+        menuBounds.x >= 0,
+        "mobile account menu starts inside viewport",
+      );
+      assert.ok(
+        menuBounds.x + menuBounds.width <= width,
+        "mobile account menu ends inside viewport",
+      );
+      assert.equal(
+        await page.getByRole("button", { name: "Log out" }).isVisible(),
+        true,
+      );
+      await page.screenshot({
+        path: "docs/qa/phase3a-mobile-account-menu-360.png",
+      });
+      await page.locator(".account-menu summary").click();
+    }
     await page.screenshot({
       path: `docs/qa/phase3a-dashboard-${width}.png`,
       fullPage: true,

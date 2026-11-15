@@ -1229,6 +1229,11 @@ body:has(.dashboard-shell) .workspace-card {
   .account-menu summary svg:last-child {
     display: none;
   }
+  .dashboard-main .account-menu > div {
+    left: auto;
+    right: 0;
+    width: min(240px, calc(100vw - 1.7rem));
+  }
   .portfolio-intro {
     display: grid;
     gap: 1rem;

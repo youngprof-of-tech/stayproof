@@ -57,6 +57,7 @@ Screenshots:
 - [1024px dashboard](qa/phase3a-dashboard-1024.png)
 - [1440px desktop dashboard](qa/phase3a-dashboard-1440.png)
 - [Desktop edit dialog](qa/phase3a-edit-location-1440.png)
+- [Corrected 360px account menu](qa/phase3a-mobile-account-menu-360.png)
 
 ## Accessibility findings
 
@@ -68,6 +69,7 @@ Screenshots:
 - Status feedback uses `role="status"` or `role="alert"` with icons and text.
 - Reduced-motion rules suppress transitions and skeleton animation for users requesting it.
 - Responsive checks found no horizontal scrolling at the required widths.
+- The mobile account menu has an independent bounded width and right alignment. Automated geometry checks confirm the full menu and Log out action remain inside a 360px viewport.
 
 ## Validation
 
