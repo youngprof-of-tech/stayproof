@@ -8,6 +8,7 @@ import {
   Mail,
   Plus,
   UserRound,
+  ShieldCheck,
 } from "lucide-react";
 import {
   useEffect,
@@ -95,7 +96,7 @@ export function Workspace() {
     );
     setActive(organization);
     setCreating(false);
-    setProperties(false);
+    setProperties(true);
     history.replaceState(null, "", "?organization=" + encodeURIComponent(id));
   }
   async function refresh(
@@ -258,164 +259,189 @@ export function Workspace() {
           </p>
         </>
       ) : (
-        <>
-          <div className="workspace-heading">
-            <div>
-              <p className="eyebrow">Organization workspace</p>
-              <h2 id="workspace-title">
-                {active?.name ?? "Set up your business"}
-              </h2>
+        <div className="dashboard-shell">
+          <aside className="dashboard-sidebar">
+            <div className="dashboard-brand">
+              <Brand />
             </div>
-            <details className="account-menu">
-              <summary>
-                <UserRound size={18} />
-                <span>{user.name}</span>
-                <ChevronDown size={15} />
-              </summary>
-              <div>
-                <p>{user.email}</p>
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      await api("auth/sign-out", {});
-                      setUser(null);
-                      setActive(null);
-                      setMemberships([]);
-                      setRegister(false);
-                      setCreating(false);
-                      history.replaceState(null, "", location.pathname);
-                    })
-                  }
-                >
-                  <LogOut size={16} />
-                  Log out
-                </button>
-              </div>
-            </details>
-          </div>
-          {error && (
-            <p role="alert" className="alert error-alert">
-              {error}
-            </p>
-          )}
-          {memberships.length > 0 && (
-            <label className="select-field">
-              <span>Organization</span>
-              <span>
-                <Building2 size={18} />
-                <select
-                  disabled={busy}
-                  value={active?.id ?? ""}
-                  onChange={(event) =>
-                    void run(() => choose(event.target.value))
-                  }
-                >
-                  <option value="" disabled>
-                    Select an organization
-                  </option>
-                  {memberships.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={17} />
-              </span>
-            </label>
-          )}
-          {properties && active ? (
-            <Properties
-              organization={active}
-              onBack={() => setProperties(false)}
-            />
-          ) : creating ? (
-            <form
-              className="auth-form organization-form"
-              onSubmit={(event) =>
-                submit(event, async (data) => {
-                  const result = await api<{ id: string }>(
-                    "organizations",
-                    Object.fromEntries(data),
-                  );
-                  await refresh(result.id);
-                })
-              }
-            >
-              <div className="form-heading compact">
-                <h3>Create a business organization</h3>
-                <p>Set the defaults used for your shortlet operations.</p>
-              </div>
-              <Field
-                label="Business name"
-                name="name"
-                icon={Building2}
-                maxLength={120}
-                placeholder="Lekki Luxury Stays"
-              />
-              <Field
-                label="Business type"
-                name="businessType"
-                defaultValue="Shortlet Operator"
-                maxLength={80}
-              />
-              <div className="field-row">
-                <Field
-                  label="Country"
-                  name="country"
-                  defaultValue="NG"
-                  pattern="[A-Z]{2}"
-                  maxLength={2}
-                />
-                <Field
-                  label="Currency"
-                  name="currency"
-                  defaultValue="NGN"
-                  pattern="[A-Z]{3}"
-                  maxLength={3}
-                />
-              </div>
-              <button disabled={busy} className="button primary-button">
-                {busy ? "Creating organization…" : "Create organization"}
+            <div className="sidebar-organization">
+              <span>Workspace</span>
+              <strong>{active?.name ?? "StayProof"}</strong>
+            </div>
+            <nav aria-label="Workspace navigation">
+              <button
+                className={properties ? "active" : ""}
+                onClick={() => setProperties(true)}
+              >
+                <Building2 size={18} /> Properties
               </button>
-              {active && (
-                <button
-                  type="button"
-                  className="button text-button"
-                  onClick={() => setCreating(false)}
-                >
-                  Cancel
-                </button>
-              )}
-            </form>
-          ) : (
-            active && (
-              <div className="workspace-summary">
-                <span className="role-pill">{active.role}</span>
-                <h3>Your organization is ready.</h3>
-                <p>
-                  Register and navigate your locations, buildings, apartments,
-                  rooms and shared areas.
-                </p>
-                <button
-                  className="button primary-button"
-                  onClick={() => setProperties(true)}
-                >
-                  <Building2 size={17} />
-                  Open Properties
-                </button>
-                <button
-                  disabled={busy}
-                  className="button secondary-button"
-                  onClick={() => setCreating(true)}
-                >
-                  <Plus size={17} />
-                  Create another organization
-                </button>
+            </nav>
+            <div className="sidebar-trust">
+              <ShieldCheck size={17} />
+              <span>
+                Protected workspace<small>Organization-scoped access</small>
+              </span>
+            </div>
+          </aside>
+          <div className="dashboard-main">
+            <div className="workspace-heading">
+              <div>
+                <p className="eyebrow">Organization workspace</p>
+                <h2 id="workspace-title">
+                  {active?.name ?? "Set up your business"}
+                </h2>
               </div>
-            )
-          )}
-        </>
+              <details className="account-menu">
+                <summary>
+                  <UserRound size={18} />
+                  <span>{user.name}</span>
+                  <ChevronDown size={15} />
+                </summary>
+                <div>
+                  <p>{user.email}</p>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        await api("auth/sign-out", {});
+                        setUser(null);
+                        setActive(null);
+                        setMemberships([]);
+                        setRegister(false);
+                        setCreating(false);
+                        history.replaceState(null, "", location.pathname);
+                      })
+                    }
+                  >
+                    <LogOut size={16} />
+                    Log out
+                  </button>
+                </div>
+              </details>
+            </div>
+            {error && (
+              <p role="alert" className="alert error-alert">
+                {error}
+              </p>
+            )}
+            {memberships.length > 0 && (
+              <label className="select-field">
+                <span>Organization</span>
+                <span>
+                  <Building2 size={18} />
+                  <select
+                    disabled={busy}
+                    value={active?.id ?? ""}
+                    onChange={(event) =>
+                      void run(() => choose(event.target.value))
+                    }
+                  >
+                    <option value="" disabled>
+                      Select an organization
+                    </option>
+                    {memberships.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={17} />
+                </span>
+              </label>
+            )}
+            {properties && active ? (
+              <Properties
+                organization={active}
+                onBack={() => setProperties(false)}
+              />
+            ) : creating ? (
+              <form
+                className="auth-form organization-form"
+                onSubmit={(event) =>
+                  submit(event, async (data) => {
+                    const result = await api<{ id: string }>(
+                      "organizations",
+                      Object.fromEntries(data),
+                    );
+                    await refresh(result.id);
+                  })
+                }
+              >
+                <div className="form-heading compact">
+                  <h3>Create a business organization</h3>
+                  <p>Set the defaults used for your shortlet operations.</p>
+                </div>
+                <Field
+                  label="Business name"
+                  name="name"
+                  icon={Building2}
+                  maxLength={120}
+                  placeholder="Lekki Luxury Stays"
+                />
+                <Field
+                  label="Business type"
+                  name="businessType"
+                  defaultValue="Shortlet Operator"
+                  maxLength={80}
+                />
+                <div className="field-row">
+                  <Field
+                    label="Country"
+                    name="country"
+                    defaultValue="NG"
+                    pattern="[A-Z]{2}"
+                    maxLength={2}
+                  />
+                  <Field
+                    label="Currency"
+                    name="currency"
+                    defaultValue="NGN"
+                    pattern="[A-Z]{3}"
+                    maxLength={3}
+                  />
+                </div>
+                <button disabled={busy} className="button primary-button">
+                  {busy ? "Creating organization…" : "Create organization"}
+                </button>
+                {active && (
+                  <button
+                    type="button"
+                    className="button text-button"
+                    onClick={() => setCreating(false)}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </form>
+            ) : (
+              active && (
+                <div className="workspace-summary">
+                  <span className="role-pill">{active.role}</span>
+                  <h3>Your organization is ready.</h3>
+                  <p>
+                    Register and navigate your locations, buildings, apartments,
+                    rooms and shared areas.
+                  </p>
+                  <button
+                    className="button primary-button"
+                    onClick={() => setProperties(true)}
+                  >
+                    <Building2 size={17} />
+                    Open Properties
+                  </button>
+                  <button
+                    disabled={busy}
+                    className="button secondary-button"
+                    onClick={() => setCreating(true)}
+                  >
+                    <Plus size={17} />
+                    Create another organization
+                  </button>
+                </div>
+              )
+            )}
+          </div>
+        </div>
       )}
     </section>
   );
