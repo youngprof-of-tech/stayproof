@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { chromium } from "playwright-core";
 
 const baseURL = process.env.STAYPROOF_TEST_ORIGIN ?? "http://127.0.0.1:8788";
@@ -66,19 +67,191 @@ try {
     true,
   );
   assert.equal(await page.getByLabel("Full name").isVisible(), true);
-  await page.getByLabel("Password", { exact: true }).fill("visible password");
+  await page.locator('input[name="password"]').fill("visible password");
   await page.getByRole("button", { name: "Show password" }).click();
   assert.equal(
-    await page.getByLabel("Password", { exact: true }).getAttribute("type"),
+    await page.locator('input[name="password"]').getAttribute("type"),
     "text",
   );
   await page.keyboard.press("Tab");
   assert.equal(await page.locator(":focus").count(), 1);
   await context.close();
+
+  const dashboardContext = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  const setupPage = await dashboardContext.newPage();
+  await setupPage.goto(baseURL, { waitUntil: "networkidle" });
+  await setupPage.getByRole("button", { name: "Create an account" }).click();
+  await setupPage.getByLabel("Full name").fill("Phase 3A QA Owner");
+  await setupPage
+    .getByLabel("Email address")
+    .fill(`${randomUUID()}@example.com`);
+  await setupPage.locator('input[name="password"]').fill(`Qa-${randomUUID()}`);
+  await setupPage
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await setupPage
+    .getByRole("heading", { name: "Create a business organization" })
+    .waitFor();
+  await setupPage.getByLabel("Business name").fill("Phase 3A QA Stays");
+  await setupPage.getByRole("button", { name: "Create organization" }).click();
+  const openProperties = setupPage.getByRole("button", {
+    name: "Open Properties",
+  });
+  if (await openProperties.isVisible({ timeout: 5_000 }).catch(() => false))
+    await openProperties.click();
+  await setupPage.getByText("Portfolio overview").waitFor();
+  const organizationId = new URL(setupPage.url()).searchParams.get(
+    "organization",
+  );
+  assert.ok(organizationId);
+  await setupPage.evaluate(async (organization) => {
+    async function create(kind, data) {
+      const response = await fetch(
+        `/api/organizations/${organization}/portfolio/${kind}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": globalThis.crypto.randomUUID(),
+          },
+          body: JSON.stringify(data),
+        },
+      );
+      if (!response.ok) throw new Error(`Could not seed ${kind}`);
+      return response.json();
+    }
+    const location = await create("locations", {
+      name: "Lekki Phase 1",
+      city: "Lagos",
+      state: "Lagos",
+      country: "NG",
+      timezone: "Africa/Lagos",
+    });
+    const building = await create("buildings", {
+      locationId: location.id,
+      name: "Building A",
+      description: "Primary apartment block",
+    });
+    const unit = await create("units", {
+      locationId: location.id,
+      buildingId: building.id,
+      name: "Flat 102",
+      apartmentType: "two_bedrooms",
+      bedroomCount: 2,
+      bathroomCount: 2,
+    });
+    await create("rooms", {
+      unitId: unit.id,
+      name: "Living Room",
+      zoneType: "living_area",
+    });
+    await create("shared-areas", {
+      locationId: location.id,
+      buildingId: building.id,
+      name: "Shared corridor",
+      areaType: "corridor",
+    });
+  }, organizationId);
+  await setupPage.reload({ waitUntil: "networkidle" });
+  const storageState = await dashboardContext.storageState();
+  await dashboardContext.close();
+
+  for (const [width, height] of [
+    [360, 800],
+    [390, 844],
+    [768, 1024],
+    [1024, 900],
+    [1440, 900],
+  ]) {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      storageState,
+    });
+    const page = await context.newPage();
+    await page.goto(
+      `${baseURL}/?organization=${encodeURIComponent(organizationId)}`,
+      { waitUntil: "networkidle" },
+    );
+    await page.getByText("Portfolio overview").waitFor();
+    assert.equal(
+      await page
+        .locator("html")
+        .evaluate((node) => node.scrollWidth === node.clientWidth),
+      true,
+      `dashboard horizontal overflow at ${width}px`,
+    );
+    assert.equal(
+      await page.getByRole("button", { name: /Lekki Phase 1/ }).isVisible(),
+      true,
+    );
+    assert.equal(
+      await page
+        .locator(".portfolio-metrics article")
+        .filter({ hasText: "Apartments" })
+        .getByText("1", { exact: true })
+        .count(),
+      1,
+    );
+    await page.screenshot({
+      path: `docs/qa/phase3a-dashboard-${width}.png`,
+      fullPage: true,
+    });
+    await context.close();
+  }
+
+  const interactionContext = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    storageState,
+  });
+  const interactionPage = await interactionContext.newPage();
+  await interactionPage.goto(
+    `${baseURL}/?organization=${encodeURIComponent(organizationId)}`,
+    { waitUntil: "networkidle" },
+  );
+  await interactionPage.getByRole("button", { name: /Lekki Phase 1/ }).click();
+  await interactionPage.getByRole("button", { name: "Edit location" }).click();
+  const dialog = interactionPage.getByRole("dialog", { name: "Edit location" });
+  await dialog.waitFor();
+  assert.equal(await dialog.getByLabel("Name").inputValue(), "Lekki Phase 1");
+  await interactionPage.screenshot({
+    path: "docs/qa/phase3a-edit-location-1440.png",
+  });
+  await interactionPage.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await interactionPage
+    .getByRole("button", { name: "Edit Building A" })
+    .click();
+  await interactionPage
+    .getByRole("dialog", { name: "Edit building" })
+    .waitFor();
+  await interactionPage.keyboard.press("Escape");
+  await interactionPage
+    .getByRole("button", { name: "Edit Shared corridor" })
+    .click();
+  await interactionPage
+    .getByRole("dialog", { name: "Edit shared area" })
+    .waitFor();
+  await interactionPage.keyboard.press("Escape");
+  await interactionPage.getByRole("button", { name: /Flat 102/ }).click();
+  await interactionPage
+    .getByRole("button", { name: "Edit apartment details" })
+    .click();
+  assert.equal(
+    await interactionPage.getByLabel("Apartment name").inputValue(),
+    "Flat 102",
+  );
+  await interactionPage
+    .getByRole("button", { name: "Edit Living Room" })
+    .click();
+  await interactionPage.getByRole("dialog", { name: "Edit room" }).waitFor();
+  await interactionPage.keyboard.press("Escape");
+  await interactionContext.close();
 } finally {
   await browser.close();
 }
 
 console.log(
-  "Responsive and interaction QA passed at 360, 390, 430, 768, 1024, and 1440px.",
+  "Auth and authenticated dashboard QA passed at 360, 390, 768, 1024, and 1440px.",
 );

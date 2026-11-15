@@ -9,6 +9,9 @@ import {
   MapPin,
   Pencil,
   Plus,
+  Search,
+  CheckCircle2,
+  X,
 } from "lucide-react";
 import {
   useEffect,
@@ -69,6 +72,14 @@ type Hierarchy = Location & {
   units: Unit[];
   sharedAreas: SharedArea[];
 };
+type EditableKind = "locations" | "buildings" | "rooms" | "shared-areas";
+type EditTarget = {
+  kind: EditableKind;
+  id: string;
+  name: string;
+  description?: string;
+  status: string;
+};
 
 async function portfolio<T>(
   organizationId: string,
@@ -114,10 +125,15 @@ export function Properties({
   const [mode, setMode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
 
   async function loadLocations() {
     const result = await portfolio<{ items: Location[] }>(organization.id);
     setLocations(result.items);
+    setLoading(false);
   }
   async function openLocation(id: string) {
     setLocation(
@@ -141,9 +157,11 @@ export function Properties({
     event.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await action(values(event.currentTarget));
       setMode(null);
+      setNotice("Changes saved successfully.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Try again.");
     } finally {
@@ -163,6 +181,37 @@ export function Properties({
     await loadLocations();
     await openLocation(site.id);
   }
+
+  async function saveEdit(data: Record<string, FormDataEntryValue>) {
+    if (!editTarget) return;
+    await portfolio(organization.id, `/${editTarget.kind}/${editTarget.id}`, {
+      method: "PATCH",
+      data: {
+        name: String(data.name),
+        description: String(data.description ?? ""),
+        status: String(data.status),
+      },
+    });
+    if (location) await openLocation(location.id);
+    else await loadLocations();
+    setEditTarget(null);
+  }
+
+  const filteredLocations = locations.filter((item) =>
+    [item.name, item.city, item.state]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  const totalUnits = locations.reduce(
+    (total, item) => total + Number(item.unitCount ?? 0),
+    0,
+  );
+  const totalBuildings = locations.reduce(
+    (total, item) => total + Number(item.buildingCount ?? 0),
+    0,
+  );
 
   const breadcrumbs = (
     <nav className="property-breadcrumbs" aria-label="Property hierarchy">
@@ -218,21 +267,65 @@ export function Properties({
           {error}
         </p>
       )}
+      {notice && (
+        <p className="alert success-alert" role="status">
+          <CheckCircle2 size={17} /> {notice}
+        </p>
+      )}
       {!location ? (
         <>
-          <div className="property-actions">
+          <div className="portfolio-intro">
+            <div>
+              <p className="eyebrow">Portfolio overview</p>
+              <h4>Manage every property from one clear workspace.</h4>
+              <p>
+                Review your authorized locations, then open a site to manage its
+                buildings and apartments.
+              </p>
+            </div>
             <button
               className="button primary-button"
               onClick={() => setMode("location")}
             >
               <Plus size={17} /> Add location
             </button>
+          </div>
+          <div className="portfolio-metrics" aria-label="Portfolio totals">
+            <article>
+              <MapPin />
+              <span>
+                Locations<strong>{locations.length}</strong>
+              </span>
+            </article>
+            <article>
+              <Building2 />
+              <span>
+                Buildings<strong>{totalBuildings}</strong>
+              </span>
+            </article>
+            <article>
+              <House />
+              <span>
+                Apartments<strong>{totalUnits}</strong>
+              </span>
+            </article>
+          </div>
+          <div className="property-actions property-toolbar">
             <button
               className="button secondary-button"
               onClick={() => setMode("single")}
             >
               <House size={17} /> Add a single apartment
             </button>
+            <label className="property-search">
+              <Search size={17} />
+              <span className="sr-only">Search properties</span>
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search locations"
+              />
+            </label>
           </div>
           {mode === "location" && (
             <LocationForm
@@ -251,7 +344,12 @@ export function Properties({
               onSubmit={(event) => submit(event, addSingle)}
             />
           )}
-          {!locations.length && !mode ? (
+          {loading ? (
+            <div className="location-grid" aria-label="Loading properties">
+              <div className="property-skeleton" />
+              <div className="property-skeleton" />
+            </div>
+          ) : !locations.length && !mode ? (
             <div className="empty-property">
               <MapPin />
               <h4>No locations yet</h4>
@@ -259,7 +357,7 @@ export function Properties({
             </div>
           ) : (
             <div className="location-grid">
-              {locations.map((item) => (
+              {filteredLocations.map((item) => (
                 <button
                   className="location-card"
                   key={item.id}
@@ -313,6 +411,7 @@ export function Properties({
               await openUnit(unit.id);
             })
           }
+          onEditRoom={(room) => setEditTarget({ kind: "rooms", ...room })}
         />
       ) : (
         <LocationDetail
@@ -321,6 +420,7 @@ export function Properties({
           setMode={setMode}
           busy={busy}
           openUnit={openUnit}
+          onEdit={setEditTarget}
           onSubmit={(kind, event) =>
             submit(event, async (data) => {
               if (kind === "buildings")
@@ -342,6 +442,14 @@ export function Properties({
               await openLocation(location.id);
             })
           }
+        />
+      )}
+      {editTarget && (
+        <EditDialog
+          target={editTarget}
+          busy={busy}
+          onClose={() => setEditTarget(null)}
+          onSubmit={(event) => submit(event, saveEdit)}
         />
       )}
     </div>
@@ -493,6 +601,7 @@ function LocationDetail({
   busy,
   openUnit,
   onSubmit,
+  onEdit,
 }: {
   location: Hierarchy;
   mode: string | null;
@@ -500,6 +609,7 @@ function LocationDetail({
   busy: boolean;
   openUnit: (id: string) => Promise<void>;
   onSubmit: (kind: string, event: FormEvent<HTMLFormElement>) => void;
+  onEdit: (target: EditTarget) => void;
 }) {
   return (
     <>
@@ -515,6 +625,21 @@ function LocationDetail({
               "Location details"}
           </p>
         </div>
+        <button
+          className="icon-button"
+          onClick={() =>
+            onEdit({
+              kind: "locations",
+              id: location.id,
+              name: location.name,
+              description: location.description,
+              status: location.status,
+            })
+          }
+          aria-label="Edit location"
+        >
+          <Pencil />
+        </button>
       </div>
       <div className="property-actions">
         <button
@@ -602,7 +727,16 @@ function LocationDetail({
         </h5>
         {location.buildings.map((building) => (
           <div className="hierarchy-group" key={building.id}>
-            <strong>{building.name}</strong>
+            <div className="hierarchy-group-heading">
+              <strong>{building.name}</strong>
+              <button
+                className="row-action"
+                onClick={() => onEdit({ kind: "buildings", ...building })}
+                aria-label={`Edit ${building.name}`}
+              >
+                <Pencil />
+              </button>
+            </div>
             {location.units
               .filter((item) => item.building_id === building.id)
               .map((item) => (
@@ -637,6 +771,13 @@ function LocationDetail({
           <div className="static-row" key={area.id}>
             <Layers />
             {area.name}
+            <button
+              className="row-action"
+              onClick={() => onEdit({ kind: "shared-areas", ...area })}
+              aria-label={`Edit ${area.name}`}
+            >
+              <Pencil />
+            </button>
           </div>
         ))}
       </section>
@@ -651,6 +792,7 @@ function UnitDetail({
   setMode,
   onSubmit,
   onEdit,
+  onEditRoom,
 }: {
   unit: Unit;
   busy: boolean;
@@ -658,6 +800,7 @@ function UnitDetail({
   setMode: (value: string | null) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onEdit: (event: FormEvent<HTMLFormElement>) => void;
+  onEditRoom: (room: Room) => void;
 }) {
   return (
     <>
@@ -747,6 +890,13 @@ function UnitDetail({
               <DoorOpen />
               {room.name}
               <span>{room.zone_type}</span>
+              <button
+                className="row-action"
+                onClick={() => onEditRoom(room)}
+                aria-label={`Edit ${room.name}`}
+              >
+                <Pencil />
+              </button>
             </div>
           ))
         ) : (
@@ -754,5 +904,96 @@ function UnitDetail({
         )}
       </section>
     </>
+  );
+}
+
+function EditDialog({
+  target,
+  busy,
+  onClose,
+  onSubmit,
+}: {
+  target: EditTarget;
+  busy: boolean;
+  onClose: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  useEffect(() => {
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+  return (
+    <div
+      className="dialog-backdrop"
+      role="presentation"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <section
+        className="edit-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-dialog-title"
+      >
+        <header>
+          <div>
+            <p className="eyebrow">Property details</p>
+            <h4 id="edit-dialog-title">
+              Edit{" "}
+              {target.kind
+                .replace("shared-areas", "shared area")
+                .replace(/s$/, "")}
+            </h4>
+          </div>
+          <button
+            className="icon-button"
+            onClick={onClose}
+            aria-label="Close edit dialog"
+          >
+            <X />
+          </button>
+        </header>
+        <form className="property-form dialog-form" onSubmit={onSubmit}>
+          <Input
+            label="Name"
+            name="name"
+            defaultValue={target.name}
+            maxLength={120}
+            autoFocus
+          />
+          <Input
+            label="Description"
+            name="description"
+            required={false}
+            defaultValue={target.description ?? ""}
+            maxLength={500}
+          />
+          <label className="property-field">
+            <span>Status</span>
+            <select name="status" defaultValue={target.status}>
+              <option value="active">Active</option>
+              <option value="archived">Archived</option>
+            </select>
+            <small>
+              Archived records remain available in history and can be restored.
+            </small>
+          </label>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              className="button secondary-button"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button disabled={busy} className="button primary-button">
+              {busy ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
   );
 }

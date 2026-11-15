@@ -44,9 +44,9 @@ Application-generated text IDs, explicit tenant keys, UTC timestamps and reposit
 ## Known limits
 
 - There is no invitation or staff-management UI. The narrow manager assignment API requires an existing StayProof user ID.
-- Building, room, shared-area and location edits are supported by the backend contract but the current UI exposes apartment editing only. Creation and read navigation are complete.
+- Phase 3A UX refinement now exposes display/lifecycle editing for locations, buildings, apartments, rooms and shared areas. Apartment placement and type/count changes remain intentionally restricted by the current contract.
 - Archive restrictions currently rely on foreign keys and do not yet consider operational history because later workflow tables do not exist. Cross-site relocation is intentionally unavailable.
-- Browser screenshot automation was not available during implementation. Responsive behavior was validated through CSS/build checks, not a full browser journey.
+- Browser QA is now complete at 360, 390, 768, 1024 and 1440 pixels. See [the UX refinement report](PHASE_03A_UX_REFINEMENT_REPORT.md).
 - No production deployment or remote D1 migration was performed.
 
 ## Phase 3B recommendation

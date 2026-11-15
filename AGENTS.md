@@ -13,3 +13,5 @@ Use Africa/Lagos for Nigerian property display time unless a location specifies 
 Routine work should stay simple. Apply independent review only to configured high-risk actions. Guard Lite must reuse Verify inventory records and must not claim verified theft detection before physical testing.
 
 Never commit credentials or real customer data. Run the README validation commands and relevant security, migration and browser checks before reporting completion. Record commands actually executed and any unverified assumptions.
+
+Every user-facing feature must review relevant, publicly accessible leading-product design references and record what informed the work without copying proprietary layouts or assets. Follow the StayProof design system, reuse existing components, and apply HCI and accessibility principles. Support desktop and mobile with meaningful empty, loading, success and error states. Perform rendered visual QA where tools permit. Never present fabricated information, future functionality as operational, or decorative controls that do nothing. These rules apply equally to inventory, cleaning, evidence, inspection and security interfaces.
