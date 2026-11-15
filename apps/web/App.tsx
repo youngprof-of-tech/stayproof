@@ -1,97 +1,141 @@
+import {
+  BellRing,
+  Building2,
+  ClipboardCheck,
+  PackageCheck,
+  RadioTower,
+  ShieldCheck,
+} from "lucide-react";
+import { Brand } from "./Brand";
 import { Workspace } from "./Workspace";
+
 const products = [
   {
     id: "verify",
-    name: "Verify",
-    summary: "Asset records and inspections",
+    eyebrow: "StayProof Verify",
+    title: "Every asset accounted for.",
     description:
-      "Document valuable items and compare their condition between stays.",
-    availability: "Planned for Phases 3–4",
+      "Register valuable equipment, document its condition and manage inspections across your properties.",
+    icon: PackageCheck,
   },
   {
     id: "guard-lite",
-    name: "Guard Lite",
-    summary: "Optional device monitoring",
+    eyebrow: "StayProof Guard Lite",
+    title: "An extra layer of awareness.",
     description:
-      "Review tamper and device-health events from supported hardware, pending physical validation.",
-    availability: "Planned for Phases 5–6",
+      "Monitor supported asset tags and review potential tamper or device-health events.",
+    note: "Hardware-assisted capabilities require physical validation.",
+    icon: RadioTower,
   },
 ];
 
+function ApartmentIllustration() {
+  return (
+    <div
+      className="apartment-visual"
+      aria-label="Illustration of a documented shortlet living room"
+    >
+      <div className="visual-copy">
+        <span className="visual-kicker">
+          <ShieldCheck size={16} /> Built for accountable stays
+        </span>
+        <h1>
+          Know what belongs.
+          <br />
+          Know what changed.
+        </h1>
+        <p>
+          One clear record for valuable assets, condition checks and operational
+          follow-through.
+        </p>
+      </div>
+      <div className="room" aria-hidden="true">
+        <div className="room-window">
+          <span />
+          <span />
+        </div>
+        <div className="room-art">SP</div>
+        <div className="room-tv">
+          <span />
+        </div>
+        <div className="room-console" />
+        <div className="room-sofa">
+          <span />
+          <span />
+        </div>
+        <div className="room-table" />
+        <div className="room-plant">
+          <span />
+          <i />
+        </div>
+      </div>
+      <div className="asset-badges" aria-label="Illustrative product statuses">
+        <span>
+          <PackageCheck size={16} />
+          <b>PS5</b> Registered
+        </span>
+        <span>
+          <ClipboardCheck size={16} />
+          <b>Inspection</b> Completed
+        </span>
+        <span>
+          <Building2 size={16} />
+          <b>Asset records</b> Organized
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function App() {
   return (
-    <div className="min-h-screen bg-[#f5f6f0] text-[#172c27]">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:block focus:p-3"
-      >
+    <div className="site-shell">
+      <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <header className="bg-[#101e1c] text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-10">
-          <a
-            href="#main"
-            className="flex items-center gap-3 text-lg font-semibold tracking-tight"
-          >
-            <span
-              aria-hidden="true"
-              className="grid size-9 place-items-center rounded-xl bg-[#c9f18b] text-[#101e1c]"
-            >
-              S
-            </span>
-            StayProof
+      <header className="site-header">
+        <div className="header-inner">
+          <a href="/" className="brand-link" aria-label="StayProof home">
+            <Brand />
           </a>
-          <nav
-            aria-label="Products"
-            className="flex gap-5 text-sm text-[#e0ece3]"
-          >
-            {products.map(({ id, name }) => (
-              <a key={id} className="py-2 hover:underline" href={`#${id}`}>
-                {name}
-              </a>
-            ))}
+          <nav aria-label="Product information">
+            <a href="#verify">Verify</a>
+            <a href="#guard-lite">Guard Lite</a>
           </nav>
         </div>
       </header>
-      <main
-        id="main"
-        className="mx-auto max-w-6xl px-5 py-12 sm:px-10 sm:py-20"
-      >
-        <h1 className="max-w-2xl text-4xl font-semibold tracking-tight sm:text-6xl">
-          Asset protection for shortlet operators
-        </h1>
-        <p className="mt-5 max-w-xl text-base leading-relaxed text-[#435751]">
-          StayProof is in foundation development. Explore the two planned
-          product areas below.
-        </p>
-        <Workspace />
-        <div className="mt-10 grid gap-4 md:grid-cols-2">
-          {products.map(({ id, name, summary, description, availability }) => (
-            <section
-              key={id}
-              id={id}
-              aria-labelledby={`${id}-title`}
-              className="rounded-2xl border border-[#dce4da] bg-white p-6 sm:p-8"
-            >
-              <h2
-                id={`${id}-title`}
-                className="text-sm font-bold text-[#37604e]"
-              >
-                {name}
-              </h2>
-              <p className="mt-3 text-2xl font-semibold tracking-tight">
-                {summary}
-              </p>
-              <p className="mt-3 leading-relaxed text-[#435751]">
-                {description}
-              </p>
-              <p className="mt-6 border-t border-[#dce4da] pt-4 text-sm text-[#435751]">
-                {availability}
-              </p>
-            </section>
-          ))}
-        </div>
+      <main id="main">
+        <section className="auth-layout">
+          <ApartmentIllustration />
+          <Workspace />
+        </section>
+        <section className="product-strip" aria-label="StayProof products">
+          {products.map(
+            ({ id, eyebrow, title, description, note, icon: Icon }) => (
+              <article key={id} id={id} className="product-card">
+                <div className="product-icon">
+                  <Icon size={20} />
+                </div>
+                <div>
+                  <p className="eyebrow">{eyebrow}</p>
+                  <h2>{title}</h2>
+                  <p>{description}</p>
+                  {note && (
+                    <p className="product-note">
+                      <BellRing size={14} />
+                      {note}
+                    </p>
+                  )}
+                </div>
+              </article>
+            ),
+          )}
+        </section>
       </main>
+      <footer>
+        <Brand compact />
+        <span>Clear records for confident operations.</span>
+      </footer>
     </div>
   );
 }
