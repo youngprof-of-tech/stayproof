@@ -36,6 +36,21 @@ input,
 select {
   font: inherit;
 }
+.text-button {
+  border: 0;
+  background: transparent;
+  color: var(--brand-600);
+  font-weight: 700;
+  cursor: pointer;
+}
+.forgot-link {
+  justify-self: end;
+  padding: 0.25rem 0;
+}
+.turnstile-wrap {
+  min-height: 65px;
+  overflow: hidden;
+}
 :where(a, button, input, select, summary):focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;

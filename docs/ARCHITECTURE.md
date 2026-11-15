@@ -89,6 +89,8 @@ Cloudflare is the initial adapter set, not a domain dependency. D1 free-tier con
 
 PostgreSQL migration replaces repositories and migrations while preserving domain IDs, API contracts and authentication continuity. Private file keys remain provider-neutral. Future Guard Lite ingestion enters through a device-event adapter, validates device identity and emits normalized observations linked to existing assets.
 
+Authentication remains an edge adapter: Better Auth owns tokens and sessions, while `TransactionalEmailProvider` and the Turnstile validation service expose standard TypeScript/Web contracts. The Worker supplies D1, Resend and `waitUntil`; application and portfolio rules do not import those providers.
+
 ## Known risks
 
 - D1 lacks general interactive transactions. Batch atomicity and state-machine design must be verified for each multi-write workflow.

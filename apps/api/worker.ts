@@ -1,4 +1,6 @@
 import { betterAuth } from "better-auth";
+import { resendEmailProvider } from "./auth/email";
+import { verifyTurnstile } from "./auth/turnstile";
 import { d1Readiness } from "./adapters/d1";
 import { d1Organizations } from "./adapters/organizations";
 import { d1Portfolio } from "./adapters/portfolio";
@@ -20,6 +22,11 @@ interface Env {
   DB: D1Database;
   BETTER_AUTH_SECRET?: string;
   BETTER_AUTH_URL?: string;
+  RESEND_API_KEY?: string;
+  AUTH_EMAIL_FROM?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  TURNSTILE_HOSTNAME?: string;
 }
 
 function json(body: unknown, status = 200) {
@@ -30,7 +37,7 @@ function json(body: unknown, status = 200) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
     if (
       !path.startsWith("/api/auth/") &&
@@ -69,11 +76,46 @@ export default {
           .bind(crypto.randomUUID(), actor, action, new Date().toISOString())
           .run();
       };
+      const emailProvider =
+        env.RESEND_API_KEY && env.AUTH_EMAIL_FROM
+          ? resendEmailProvider(env.RESEND_API_KEY, env.AUTH_EMAIL_FROM)
+          : null;
+      const sendEmail = (
+        kind: "verification" | "password-reset",
+        to: string,
+        actionUrl: string,
+      ) => {
+        if (!emailProvider) return;
+        ctx.waitUntil(
+          emailProvider
+            .send({ kind, to, actionUrl })
+            .catch((error) =>
+              console.error(
+                "Authentication email delivery failed",
+                error instanceof Error ? error.name : "UnknownError",
+              ),
+            ),
+        );
+      };
       const auth = betterAuth({
         database: env.DB,
         baseURL: baseURL.origin,
         secret: env.BETTER_AUTH_SECRET,
-        emailAndPassword: { enabled: true, minPasswordLength: 12 },
+        emailAndPassword: {
+          enabled: true,
+          minPasswordLength: 12,
+          requireEmailVerification: true,
+          revokeSessionsOnPasswordReset: true,
+          sendResetPassword: async ({ user, url }) =>
+            sendEmail("password-reset", user.email, url),
+        },
+        emailVerification: {
+          sendOnSignUp: true,
+          sendOnSignIn: true,
+          autoSignInAfterVerification: false,
+          sendVerificationEmail: async ({ user, url }) =>
+            sendEmail("verification", user.email, url),
+        },
         advanced: {
           useSecureCookies: !local,
           database: { generateId: () => crypto.randomUUID() },
@@ -90,15 +132,75 @@ export default {
         },
       });
       if (path.startsWith("/api/auth/")) {
+        if (path === "/api/auth/security-config" && request.method === "GET") {
+          return json({ turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null });
+        }
         const endpoints = new Set([
           "GET /api/auth/get-session",
           "POST /api/auth/sign-up/email",
           "POST /api/auth/sign-in/email",
           "POST /api/auth/sign-out",
+          "POST /api/auth/send-verification-email",
+          "GET /api/auth/verify-email",
+          "POST /api/auth/request-password-reset",
+          "POST /api/auth/reset-password",
         ]);
         if (!endpoints.has(request.method + " " + path))
           return json({ error: "Not found." }, 404);
-        const response = await auth.handler(request);
+        const deliveryRoutes = new Set([
+          "/api/auth/sign-up/email",
+          "/api/auth/send-verification-email",
+          "/api/auth/request-password-reset",
+        ]);
+        if (deliveryRoutes.has(path) && !emailProvider) {
+          return json({ error: "Email delivery is not configured." }, 503);
+        }
+        let authRequest = request;
+        const protectedByChallenge = new Map([
+          ["/api/auth/sign-up/email", "signup"],
+          ["/api/auth/send-verification-email", "resend"],
+          ["/api/auth/request-password-reset", "password-reset"],
+        ]);
+        const challengeAction = protectedByChallenge.get(path);
+        if (challengeAction && request.method === "POST") {
+          const input = (await request
+            .clone()
+            .json()
+            .catch(() => null)) as
+            (Record<string, unknown> & { turnstileToken?: string }) | null;
+          if (!input)
+            return json(
+              { error: "Check your information and try again." },
+              400,
+            );
+          if (!local) {
+            if (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_SITE_KEY) {
+              return json(
+                { error: "Security verification is unavailable." },
+                503,
+              );
+            }
+            const valid = await verifyTurnstile({
+              secret: env.TURNSTILE_SECRET_KEY,
+              token: input.turnstileToken ?? "",
+              remoteIp: request.headers.get("CF-Connecting-IP") ?? undefined,
+              expectedHostname: env.TURNSTILE_HOSTNAME ?? baseURL.hostname,
+              expectedAction: challengeAction,
+            });
+            if (!valid)
+              return json(
+                { error: "Security verification failed. Please try again." },
+                400,
+              );
+          }
+          delete input.turnstileToken;
+          authRequest = new Request(request.url, {
+            method: request.method,
+            headers: request.headers,
+            body: JSON.stringify(input),
+          }) as typeof request;
+        }
+        const response = await auth.handler(authRequest);
         if (
           path.endsWith("/sign-up/email") &&
           !response.ok &&
@@ -120,6 +222,14 @@ export default {
 
       const session = await auth.api.getSession({ headers: request.headers });
       if (!session) return json({ error: "Sign in required." }, 401);
+      if (!session.user.emailVerified)
+        return json(
+          {
+            error: "Verify your email to access this workspace.",
+            code: "EMAIL_VERIFICATION_REQUIRED",
+          },
+          403,
+        );
       const organizations = d1Organizations(env.DB);
       if (path === "/api/organizations" && request.method === "GET") {
         return json(await organizations.list(session.user.id));
