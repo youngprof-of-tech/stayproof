@@ -1,7 +1,27 @@
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  Building2,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  LogOut,
+  Mail,
+  Plus,
+  UserRound,
+} from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useState,
+  type FormEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
 import type { Membership } from "../api/organizations";
+import { Brand } from "./Brand";
 
 type User = { name: string; email: string };
+
 async function api<T>(path: string, data?: object): Promise<T> {
   const response = await fetch(
     "/api/" + path,
@@ -20,6 +40,42 @@ async function api<T>(path: string, data?: object): Promise<T> {
   return body as T;
 }
 
+type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
+  label: string;
+  name: string;
+  icon?: typeof Mail;
+  hint?: string;
+  trailing?: ReactNode;
+};
+
+function Field({
+  label,
+  name,
+  icon: Icon,
+  hint,
+  trailing,
+  ...props
+}: FieldProps) {
+  const id = useId();
+  return (
+    <label className="field" htmlFor={id}>
+      <span>{label}</span>
+      <span className="input-wrap">
+        {Icon && <Icon size={18} aria-hidden="true" />}
+        <input
+          id={id}
+          required
+          name={name}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          {...props}
+        />
+        {trailing}
+      </span>
+      {hint && <small id={`${id}-hint`}>{hint}</small>}
+    </label>
+  );
+}
+
 export function Workspace() {
   const [user, setUser] = useState<User | null>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
@@ -28,7 +84,9 @@ export function Workspace() {
   const [register, setRegister] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+
   async function choose(id: string) {
     const organization = await api<Membership>(
       "organizations/" + encodeURIComponent(id),
@@ -56,7 +114,6 @@ export function Workspace() {
         setError("Could not load your workspace. Refresh to try again."),
       )
       .finally(() => setLoading(false));
-    // The initial session load runs once.
   }, []);
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -77,134 +134,196 @@ export function Workspace() {
     const data = new FormData(event.currentTarget);
     void run(() => action(data));
   }
-  const field = (
-    label: string,
-    name: string,
-    props: React.InputHTMLAttributes<HTMLInputElement> = {},
-  ) => (
-    <label className="grid gap-1 font-medium">
-      {label}
-      <input
-        required
-        name={name}
-        className="rounded-lg border border-[#a6b7ad] px-3 py-2"
-        {...props}
-      />
-    </label>
-  );
-  const button =
-    "rounded-lg bg-[#172c27] px-4 py-2 font-semibold text-white disabled:opacity-50";
-  return (
-    <section
-      aria-labelledby="workspace-title"
-      className="mt-10 max-w-2xl rounded-2xl border border-[#dce4da] bg-white p-6 sm:p-8"
+  const passwordToggle = (
+    <button
+      type="button"
+      className="input-action"
+      aria-label={showPassword ? "Hide password" : "Show password"}
+      onClick={() => setShowPassword(!showPassword)}
     >
-      <h2 id="workspace-title" className="mb-4 text-2xl font-semibold">
-        {active?.name ??
-          (user
-            ? "Set up your business"
-            : register
-              ? "Create an account"
-              : "Sign in to StayProof")}
-      </h2>
-      {error && (
-        <p role="alert" className="mb-4 text-red-800">
-          {error}
-        </p>
-      )}
+      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+    </button>
+  );
+
+  return (
+    <section aria-labelledby="workspace-title" className="workspace-card">
+      <div className="auth-brand">
+        <Brand />
+      </div>
       {loading ? (
-        <p role="status">Loading your workspace…</p>
+        <div className="loading-state" role="status">
+          <span />
+          Preparing your workspace…
+        </div>
       ) : !user ? (
-        <form
-          className="grid gap-4"
-          onSubmit={(event) =>
-            submit(event, async (data) => {
-              await api(
-                "auth/" + (register ? "sign-up/email" : "sign-in/email"),
-                Object.fromEntries(data),
-              );
-              await refresh();
-            })
-          }
-        >
-          {register &&
-            field("Name", "name", { autoComplete: "name", maxLength: 120 })}
-          {field("Email", "email", {
-            type: "email",
-            autoComplete: "email",
-            maxLength: 254,
-          })}
-          {field("Password", "password", {
-            type: "password",
-            autoComplete: register ? "new-password" : "current-password",
-            minLength: register ? 12 : undefined,
-            maxLength: 128,
-          })}
-          <button disabled={busy} className={button}>
-            {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            className="justify-self-start underline"
-            onClick={() => {
-              setRegister(!register);
-              setError("");
-            }}
-          >
-            {register
-              ? "Already registered? Sign in"
-              : "New to StayProof? Create an account"}
-          </button>
-        </form>
-      ) : (
-        <div className="grid gap-5">
-          <details>
-            <summary className="cursor-pointer font-semibold">Account</summary>
+        <>
+          <div className="form-heading">
+            <p className="eyebrow">Secure account access</p>
+            <h2 id="workspace-title">
+              {register ? "Create your account" : "Welcome back"}
+            </h2>
             <p>
-              {user.name} · {user.email}
+              {register
+                ? "Start with your details. Your business setup comes next."
+                : "Sign in to manage your properties, assets and inspections."}
             </p>
+          </div>
+          {error && (
+            <p role="alert" className="alert error-alert">
+              {error}
+            </p>
+          )}
+          <form
+            className="auth-form"
+            onSubmit={(event) =>
+              submit(event, async (data) => {
+                await api(
+                  "auth/" + (register ? "sign-up/email" : "sign-in/email"),
+                  Object.fromEntries(data),
+                );
+                await refresh();
+              })
+            }
+          >
+            {register && (
+              <Field
+                label="Full name"
+                name="name"
+                icon={UserRound}
+                autoComplete="name"
+                maxLength={120}
+                placeholder="Your full name"
+              />
+            )}
+            <Field
+              label="Email address"
+              name="email"
+              icon={Mail}
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              placeholder="you@company.com"
+            />
+            <Field
+              label="Password"
+              name="password"
+              icon={LockKeyhole}
+              type={showPassword ? "text" : "password"}
+              autoComplete={register ? "new-password" : "current-password"}
+              minLength={register ? 12 : undefined}
+              maxLength={128}
+              placeholder={
+                register ? "At least 12 characters" : "Your password"
+              }
+              hint={register ? "Use at least 12 characters." : undefined}
+              trailing={passwordToggle}
+            />
             <button
               disabled={busy}
-              className="mt-2 underline"
-              onClick={() =>
-                void run(async () => {
-                  await api("auth/sign-out", {});
-                  setUser(null);
-                  setActive(null);
-                  setMemberships([]);
-                  setRegister(false);
-                  setCreating(false);
-                  history.replaceState(null, "", location.pathname);
-                })
-              }
+              className="button primary-button"
+              type="submit"
             >
-              Log out
+              {busy ? (
+                <>
+                  <span className="spinner" />
+                  {register ? "Creating account…" : "Signing in…"}
+                </>
+              ) : register ? (
+                "Create account"
+              ) : (
+                "Sign in"
+              )}
             </button>
-          </details>
-          {memberships.length > 0 && (
-            <label className="grid gap-1 font-medium">
-              Organization
-              <select
+            <p className="form-switch">
+              {register ? "Already have an account?" : "New to StayProof?"}
+              <button
+                type="button"
                 disabled={busy}
-                className="rounded-lg border border-[#a6b7ad] px-3 py-2"
-                value={active?.id ?? ""}
-                onChange={(event) => void run(() => choose(event.target.value))}
+                onClick={() => {
+                  setRegister(!register);
+                  setShowPassword(false);
+                  setError("");
+                }}
               >
-                <option value="" disabled>
-                  Select an organization
-                </option>
-                {memberships.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
+                {register ? "Sign in" : "Create an account"}
+              </button>
+            </p>
+          </form>
+          <p className="security-note">
+            <LockKeyhole size={14} />
+            Your session is protected and managed securely.
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="workspace-heading">
+            <div>
+              <p className="eyebrow">Organization workspace</p>
+              <h2 id="workspace-title">
+                {active?.name ?? "Set up your business"}
+              </h2>
+            </div>
+            <details className="account-menu">
+              <summary>
+                <UserRound size={18} />
+                <span>{user.name}</span>
+                <ChevronDown size={15} />
+              </summary>
+              <div>
+                <p>{user.email}</p>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await api("auth/sign-out", {});
+                      setUser(null);
+                      setActive(null);
+                      setMemberships([]);
+                      setRegister(false);
+                      setCreating(false);
+                      history.replaceState(null, "", location.pathname);
+                    })
+                  }
+                >
+                  <LogOut size={16} />
+                  Log out
+                </button>
+              </div>
+            </details>
+          </div>
+          {error && (
+            <p role="alert" className="alert error-alert">
+              {error}
+            </p>
+          )}
+          {memberships.length > 0 && (
+            <label className="select-field">
+              <span>Organization</span>
+              <span>
+                <Building2 size={18} />
+                <select
+                  disabled={busy}
+                  value={active?.id ?? ""}
+                  onChange={(event) =>
+                    void run(() => choose(event.target.value))
+                  }
+                >
+                  <option value="" disabled>
+                    Select an organization
                   </option>
-                ))}
-              </select>
+                  {memberships.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={17} />
+              </span>
             </label>
           )}
           {creating ? (
             <form
-              className="grid gap-4"
+              className="auth-form organization-form"
               onSubmit={(event) =>
                 submit(event, async (data) => {
                   const result = await api<{ id: string }>(
@@ -215,26 +334,46 @@ export function Workspace() {
                 })
               }
             >
-              {field("Business name", "name", { maxLength: 120 })}
-              {field("Business type", "businessType", {
-                defaultValue: "Shortlet Operator",
-                maxLength: 80,
-              })}
-              {field("Country code", "country", {
-                defaultValue: "NG",
-                pattern: "[A-Z]{2}",
-              })}
-              {field("Currency code", "currency", {
-                defaultValue: "NGN",
-                pattern: "[A-Z]{3}",
-              })}
-              <button disabled={busy} className={button}>
+              <div className="form-heading compact">
+                <h3>Create a business organization</h3>
+                <p>Set the defaults used for your shortlet operations.</p>
+              </div>
+              <Field
+                label="Business name"
+                name="name"
+                icon={Building2}
+                maxLength={120}
+                placeholder="Lekki Luxury Stays"
+              />
+              <Field
+                label="Business type"
+                name="businessType"
+                defaultValue="Shortlet Operator"
+                maxLength={80}
+              />
+              <div className="field-row">
+                <Field
+                  label="Country"
+                  name="country"
+                  defaultValue="NG"
+                  pattern="[A-Z]{2}"
+                  maxLength={2}
+                />
+                <Field
+                  label="Currency"
+                  name="currency"
+                  defaultValue="NGN"
+                  pattern="[A-Z]{3}"
+                  maxLength={3}
+                />
+              </div>
+              <button disabled={busy} className="button primary-button">
                 {busy ? "Creating organization…" : "Create organization"}
               </button>
               {active && (
                 <button
                   type="button"
-                  className="underline"
+                  className="button text-button"
                   onClick={() => setCreating(false)}
                 >
                   Cancel
@@ -243,28 +382,25 @@ export function Workspace() {
             </form>
           ) : (
             active && (
-              <>
+              <div className="workspace-summary">
+                <span className="role-pill">{active.role}</span>
+                <h3>Your organization is ready.</h3>
                 <p>
-                  Role{" "}
-                  <span className="font-semibold capitalize">
-                    {active.role}
-                  </span>
-                </p>
-                <p className="text-[#435751]">
-                  Use Verify and Guard Lite to explore the planned tools for
-                  this workspace.
+                  Verify and Guard Lite will appear here as their operational
+                  tools become available.
                 </p>
                 <button
                   disabled={busy}
-                  className="justify-self-start underline"
+                  className="button secondary-button"
                   onClick={() => setCreating(true)}
                 >
+                  <Plus size={17} />
                   Create another organization
                 </button>
-              </>
+              </div>
             )
           )}
-        </div>
+        </>
       )}
     </section>
   );
