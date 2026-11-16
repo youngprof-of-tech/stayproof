@@ -20,7 +20,7 @@ try {
   ]) {
     const context = await browser.newContext({ viewport: { width, height } });
     const page = await context.newPage();
-    await page.goto(baseURL, { waitUntil: "networkidle" });
+    await page.goto(baseURL, { waitUntil: "domcontentloaded" });
     assert.equal(
       await page
         .locator("html")
@@ -59,7 +59,7 @@ try {
     viewport: { width: 390, height: 844 },
   });
   const page = await context.newPage();
-  await page.goto(baseURL, { waitUntil: "networkidle" });
+  await page.goto(baseURL, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Create an account" }).click();
   assert.equal(
     await page
@@ -95,7 +95,7 @@ try {
     password: `Qa-${randomUUID()}`,
   };
   await signupAndVerify(dashboardAccount);
-  await setupPage.goto(baseURL, { waitUntil: "networkidle" });
+  await setupPage.goto(baseURL, { waitUntil: "domcontentloaded" });
   await setupPage.getByLabel("Email address").fill(dashboardAccount.email);
   await setupPage
     .getByLabel("Password", { exact: true })
@@ -164,7 +164,7 @@ try {
       areaType: "corridor",
     });
   }, organizationId);
-  await setupPage.reload({ waitUntil: "networkidle" });
+  await setupPage.reload({ waitUntil: "domcontentloaded" });
   const storageState = await dashboardContext.storageState();
   await dashboardContext.close();
 
@@ -182,7 +182,7 @@ try {
     const page = await context.newPage();
     await page.goto(
       `${baseURL}/?organization=${encodeURIComponent(organizationId)}`,
-      { waitUntil: "networkidle" },
+      { waitUntil: "domcontentloaded" },
     );
     await page.getByText("Portfolio overview").waitFor();
     assert.equal(
@@ -241,7 +241,7 @@ try {
   const interactionPage = await interactionContext.newPage();
   await interactionPage.goto(
     `${baseURL}/?organization=${encodeURIComponent(organizationId)}`,
-    { waitUntil: "networkidle" },
+    { waitUntil: "domcontentloaded" },
   );
   await interactionPage.getByRole("button", { name: /Lekki Phase 1/ }).click();
   await interactionPage.getByRole("button", { name: "Edit location" }).click();

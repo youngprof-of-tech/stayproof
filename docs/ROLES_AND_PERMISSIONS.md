@@ -11,8 +11,11 @@ Authorization combines a capability, an organization membership and a resource s
 | Cleaning-company personnel | assigned jobs                 | same minimum job scope through an approved supplier relationship |
 | Maintenance                | assigned locations/items/work | view relevant history and record authorized service activity     |
 | Security                   | assigned locations/incidents  | view and record security-relevant operational events             |
+| Owner Viewer (future)      | explicitly shared properties  | read-only oversight of approved status, evidence and history     |
 
 Company and location roles do not automatically grant sensitive governance actions. Cleaner access expires or becomes read-only after the job window according to policy. Evidence access follows the underlying job, issue or location and the user’s action capability.
+
+The current `Owner` role is the administrative organization owner and retains governance privileges. `Owner Viewer` is a separately scheduled capability with a distinct user identity and server-enforced read-only scope; it must never be implemented by weakening or renaming the administrative Owner role. Managers, cleaners, technicians and viewers must not share credentials because attribution depends on individual identities.
 
 Every list, count, export and object lookup applies the same scope rules. Parent access does not permit crossing organizations. Assignment changes are audited. Sensitive grants, ownership changes, bulk exports and destructive actions may require step-up or separate approval.
 
