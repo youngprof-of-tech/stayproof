@@ -6,6 +6,7 @@ import {
   LockKeyhole,
   LogOut,
   Mail,
+  Package,
   Plus,
   UserRound,
   ShieldCheck,
@@ -21,6 +22,7 @@ import {
 import type { Membership } from "../api/organizations";
 import { Brand } from "./Brand";
 import { Properties } from "./Properties";
+import { Inventory } from "./Inventory";
 import { Turnstile } from "./Turnstile";
 
 type User = { name: string; email: string; emailVerified: boolean };
@@ -106,6 +108,7 @@ export function Workspace() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [properties, setProperties] = useState(false);
+  const [inventory, setInventory] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
@@ -117,6 +120,7 @@ export function Workspace() {
     setActive(organization);
     setCreating(false);
     setProperties(true);
+    setInventory(false);
     history.replaceState(null, "", "?organization=" + encodeURIComponent(id));
   }
   async function refresh(
@@ -463,9 +467,21 @@ export function Workspace() {
             <nav aria-label="Workspace navigation">
               <button
                 className={properties ? "active" : ""}
-                onClick={() => setProperties(true)}
+                onClick={() => {
+                  setProperties(true);
+                  setInventory(false);
+                }}
               >
                 <Building2 size={18} /> Properties
+              </button>
+              <button
+                className={inventory ? "active" : ""}
+                onClick={() => {
+                  setInventory(true);
+                  setProperties(false);
+                }}
+              >
+                <Package size={18} /> Inventory
               </button>
             </nav>
             <div className="sidebar-trust">
@@ -541,7 +557,9 @@ export function Workspace() {
                 </span>
               </label>
             )}
-            {properties && active ? (
+            {inventory && active ? (
+              <Inventory organization={active} />
+            ) : properties && active ? (
               <Properties
                 organization={active}
                 onBack={() => setProperties(false)}

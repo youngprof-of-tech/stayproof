@@ -8,6 +8,7 @@ import { verifyTurnstile } from "./auth/turnstile";
 import { d1Readiness } from "./adapters/d1";
 import { d1Organizations } from "./adapters/organizations";
 import { d1Portfolio } from "./adapters/portfolio";
+import { d1Inventory } from "./adapters/inventory";
 import { handleApi } from "./http";
 import { authorizeOrganization, businessInput } from "./organizations";
 import {
@@ -21,6 +22,12 @@ import {
   updateInput,
   type PortfolioKind,
 } from "./portfolio";
+import {
+  inventoryCreateInput,
+  inventoryKind,
+  inventoryUpdateInput,
+  serviceLinkInput,
+} from "./inventory";
 
 interface Env {
   DB: D1Database;
@@ -276,6 +283,120 @@ export default {
           { id: await organizations.create(session.user.id, input.data) },
           201,
         );
+      }
+      const inventoryMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/inventory(?:\/([^/]+))?(?:\/(service-links))?$/,
+      );
+      if (inventoryMatch) {
+        const organizationId = decodeURIComponent(inventoryMatch[1]);
+        const inventoryId = inventoryMatch[2]
+          ? decodeURIComponent(inventoryMatch[2])
+          : undefined;
+        const serviceLinks = inventoryMatch[3] === "service-links";
+        const portfolio = d1Portfolio(env.DB);
+        const scope = await portfolio.scope(session.user.id, organizationId);
+        if (!scope) return json({ error: "Inventory not found." }, 404);
+        const inventory = d1Inventory(env.DB);
+        if (request.method === "GET" && !inventoryId) {
+          const query = new URL(request.url).searchParams;
+          const kind = query.get("kind") ?? undefined;
+          const status = query.get("status") ?? "active";
+          if (
+            (kind && !inventoryKind.safeParse(kind).success) ||
+            !["active", "archived", "retired", "all"].includes(status)
+          )
+            return json({ error: "Invalid inventory filter." }, 400);
+          const limit = Math.min(
+            Math.max(Number.parseInt(query.get("limit") ?? "24", 10) || 24, 1),
+            50,
+          );
+          const items = await inventory.list(scope, {
+            cursor: query.get("cursor"),
+            limit,
+            kind,
+            locationId: query.get("locationId") ?? undefined,
+            status: status === "all" ? undefined : status,
+          });
+          return json({
+            items,
+            nextCursor:
+              items.length === limit
+                ? (items.at(-1) as { id: string }).id
+                : null,
+          });
+        }
+        if (request.method === "GET" && inventoryId && !serviceLinks) {
+          const item = await inventory.detail(scope, inventoryId);
+          return item
+            ? json(item)
+            : json({ error: "Inventory not found." }, 404);
+        }
+        if (!canManage(scope)) return json({ error: "Forbidden." }, 403);
+        const idempotencyKey = request.headers.get("Idempotency-Key");
+        if (request.method === "POST" && !inventoryId) {
+          const parsed = inventoryCreateInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!parsed.success || !idempotencyKey || idempotencyKey.length > 100)
+            return json(
+              { error: "Check the inventory information and try again." },
+              400,
+            );
+          try {
+            const result = await inventory.create(
+              scope,
+              parsed.data,
+              idempotencyKey,
+            );
+            return json(result, result.replayed ? 200 : 201);
+          } catch {
+            return json(
+              { error: "The selected placement is unavailable." },
+              400,
+            );
+          }
+        }
+        if (request.method === "PATCH" && inventoryId && !serviceLinks) {
+          const parsed = inventoryUpdateInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!parsed.success)
+            return json(
+              { error: "Check the inventory information and try again." },
+              400,
+            );
+          return (await inventory.update(scope, inventoryId, parsed.data))
+            ? json({ id: inventoryId })
+            : json(
+                {
+                  error:
+                    "Inventory changed or was not found. Refresh and try again.",
+                },
+                409,
+              );
+        }
+        if (request.method === "POST" && inventoryId && serviceLinks) {
+          const parsed = serviceLinkInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!parsed.success || !idempotencyKey || idempotencyKey.length > 100)
+            return json(
+              { error: "Check the service target and try again." },
+              400,
+            );
+          try {
+            const result = await inventory.linkFacility(
+              scope,
+              inventoryId,
+              parsed.data,
+              idempotencyKey,
+            );
+            return json(result, result.replayed ? 200 : 201);
+          } catch {
+            return json({ error: "The service target is unavailable." }, 400);
+          }
+        }
+        return json({ error: "Method not allowed." }, 405);
       }
       const portfolioMatch = path.match(
         /^\/api\/organizations\/([^/]+)\/portfolio(?:\/([^/]+))?(?:\/([^/]+))?$/,
