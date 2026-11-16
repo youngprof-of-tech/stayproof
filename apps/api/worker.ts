@@ -5,6 +5,11 @@ import {
   takeCapturedEmail,
 } from "./auth/email";
 import { verifyTurnstile } from "./auth/turnstile";
+import {
+  authenticationHeaders,
+  authenticationIpHeader,
+  trustedClientIp,
+} from "./auth/client-ip";
 import { d1Readiness } from "./adapters/d1";
 import { d1Organizations } from "./adapters/organizations";
 import { d1Portfolio } from "./adapters/portfolio";
@@ -125,6 +130,7 @@ export default {
           minPasswordLength: 12,
           requireEmailVerification: true,
           revokeSessionsOnPasswordReset: true,
+          resetPasswordTokenExpiresIn: 3600,
           sendResetPassword: async ({ user, url }) =>
             sendEmail("password-reset", user.email, url),
         },
@@ -132,14 +138,27 @@ export default {
           sendOnSignUp: true,
           sendOnSignIn: true,
           autoSignInAfterVerification: false,
+          expiresIn: 3600,
           sendVerificationEmail: async ({ user, url }) =>
             sendEmail("verification", user.email, url),
         },
         advanced: {
           useSecureCookies: !local,
           database: { generateId: () => crypto.randomUUID() },
+          ipAddress: { ipAddressHeaders: [authenticationIpHeader(local)] },
         },
-        rateLimit: { enabled: !local, storage: "database" },
+        rateLimit: {
+          enabled: !local,
+          storage: "database",
+          window: 60,
+          max: 100,
+          customRules: {
+            "/sign-up/email": { window: 60, max: 10 },
+            "/sign-in/email": { window: 60, max: 10 },
+            "/send-verification-email": { window: 60, max: 5 },
+            "/request-password-reset": { window: 60, max: 5 },
+          },
+        },
         databaseHooks: {
           user: {
             create: {
@@ -151,6 +170,7 @@ export default {
         },
       });
       if (path.startsWith("/api/auth/")) {
+        const authHeaders = authenticationHeaders(request, local);
         if (path === "/api/auth/test-email" && request.method === "GET") {
           if (
             !captureEnabled ||
@@ -191,7 +211,7 @@ export default {
         if (deliveryRoutes.has(path) && !emailProvider) {
           return json({ error: "Email delivery is not configured." }, 503);
         }
-        let authRequest = request;
+        let authRequest: Request = request;
         const protectedByChallenge = new Map([
           ["/api/auth/sign-up/email", "signup"],
           ["/api/auth/send-verification-email", "resend"],
@@ -219,7 +239,7 @@ export default {
             const valid = await verifyTurnstile({
               secret: env.TURNSTILE_SECRET_KEY,
               token: input.turnstileToken ?? "",
-              remoteIp: request.headers.get("CF-Connecting-IP") ?? undefined,
+              remoteIp: trustedClientIp(request, local),
               expectedHostname: env.TURNSTILE_HOSTNAME ?? baseURL.hostname,
               expectedAction: challengeAction,
             });
@@ -232,10 +252,12 @@ export default {
           delete input.turnstileToken;
           authRequest = new Request(request.url, {
             method: request.method,
-            headers: request.headers,
+            headers: authHeaders,
             body: JSON.stringify(input),
           }) as typeof request;
         }
+        if (authRequest === request)
+          authRequest = new Request(request, { headers: authHeaders });
         const response = await auth.handler(authRequest);
         if (
           path.endsWith("/sign-up/email") &&
@@ -256,7 +278,9 @@ export default {
         return result;
       }
 
-      const session = await auth.api.getSession({ headers: request.headers });
+      const session = await auth.api.getSession({
+        headers: authenticationHeaders(request, local),
+      });
       if (!session) return json({ error: "Sign in required." }, 401);
       if (!session.user.emailVerified)
         return json(

@@ -10,50 +10,54 @@ const browser = await chromium.launch({
 });
 
 try {
-  for (const [width, height] of [
-    [360, 800],
-    [390, 844],
-    [430, 900],
-    [768, 1024],
-    [1024, 900],
-    [1440, 900],
-  ]) {
-    const context = await browser.newContext({ viewport: { width, height } });
-    const page = await context.newPage();
-    await page.goto(baseURL, { waitUntil: "domcontentloaded" });
-    assert.equal(
-      await page
-        .locator("html")
-        .evaluate((node) => node.scrollWidth === node.clientWidth),
-      true,
-      `horizontal overflow at ${width}px`,
-    );
-    const heading = page.getByRole("heading", { name: "Welcome back" });
-    await heading.waitFor({ state: "visible", timeout: 10_000 });
-    assert.equal(
-      await heading.isVisible(),
-      true,
-      `sign-in heading at ${width}px`,
-    );
-    assert.equal(await page.getByLabel("Email address").isVisible(), true);
-    assert.equal(
-      await page.getByLabel("Password", { exact: true }).isVisible(),
-      true,
-    );
-    assert.equal(
-      await page.getByRole("link", { name: "Verify" }).getAttribute("href"),
-      "#verify",
-    );
-    assert.equal(
-      await page.getByRole("link", { name: "Guard Lite" }).getAttribute("href"),
-      "#guard-lite",
-    );
-    if (width === 1440)
-      await page.screenshot({ path: "docs/qa/auth-desktop-1440x900.png" });
-    if (width === 390)
-      await page.screenshot({ path: "docs/qa/auth-mobile-390x844.png" });
-    await context.close();
-  }
+  await Promise.all(
+    [
+      [360, 800],
+      [390, 844],
+      [430, 900],
+      [768, 1024],
+      [1024, 900],
+      [1440, 900],
+    ].map(async ([width, height]) => {
+      const context = await browser.newContext({ viewport: { width, height } });
+      const page = await context.newPage();
+      await page.goto(baseURL, { waitUntil: "domcontentloaded" });
+      assert.equal(
+        await page
+          .locator("html")
+          .evaluate((node) => node.scrollWidth === node.clientWidth),
+        true,
+        `horizontal overflow at ${width}px`,
+      );
+      const heading = page.getByRole("heading", { name: "Welcome back" });
+      await heading.waitFor({ state: "visible", timeout: 10_000 });
+      assert.equal(
+        await heading.isVisible(),
+        true,
+        `sign-in heading at ${width}px`,
+      );
+      assert.equal(await page.getByLabel("Email address").isVisible(), true);
+      assert.equal(
+        await page.getByLabel("Password", { exact: true }).isVisible(),
+        true,
+      );
+      assert.equal(
+        await page.getByRole("link", { name: "Verify" }).getAttribute("href"),
+        "#verify",
+      );
+      assert.equal(
+        await page
+          .getByRole("link", { name: "Guard Lite" })
+          .getAttribute("href"),
+        "#guard-lite",
+      );
+      if (width === 1440)
+        await page.screenshot({ path: "docs/qa/auth-desktop-1440x900.png" });
+      if (width === 390)
+        await page.screenshot({ path: "docs/qa/auth-mobile-390x844.png" });
+      await context.close();
+    }),
+  );
 
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -168,13 +172,13 @@ try {
   const storageState = await dashboardContext.storageState();
   await dashboardContext.close();
 
-  for (const [width, height] of [
+  const dashboardViewportChecks = [
     [360, 800],
     [390, 844],
     [768, 1024],
     [1024, 900],
     [1440, 900],
-  ]) {
+  ].map(async ([width, height]) => {
     const context = await browser.newContext({
       viewport: { width, height },
       storageState,
@@ -192,10 +196,11 @@ try {
       true,
       `dashboard horizontal overflow at ${width}px`,
     );
-    assert.equal(
-      await page.getByRole("button", { name: /Lekki Phase 1/ }).isVisible(),
-      true,
-    );
+    const locationButton = page.getByRole("button", {
+      name: /Lekki Phase 1/,
+    });
+    await locationButton.waitFor();
+    assert.equal(await locationButton.isVisible(), true);
     assert.equal(
       await page
         .locator(".portfolio-metrics article")
@@ -232,55 +237,64 @@ try {
       fullPage: true,
     });
     await context.close();
-  }
+  });
 
-  const interactionContext = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-    storageState,
-  });
-  const interactionPage = await interactionContext.newPage();
-  await interactionPage.goto(
-    `${baseURL}/?organization=${encodeURIComponent(organizationId)}`,
-    { waitUntil: "domcontentloaded" },
-  );
-  await interactionPage.getByRole("button", { name: /Lekki Phase 1/ }).click();
-  await interactionPage.getByRole("button", { name: "Edit location" }).click();
-  const dialog = interactionPage.getByRole("dialog", { name: "Edit location" });
-  await dialog.waitFor();
-  assert.equal(await dialog.getByLabel("Name").inputValue(), "Lekki Phase 1");
-  await interactionPage.screenshot({
-    path: "docs/qa/phase3a-edit-location-1440.png",
-  });
-  await interactionPage.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
-  await interactionPage
-    .getByRole("button", { name: "Edit Building A" })
-    .click();
-  await interactionPage
-    .getByRole("dialog", { name: "Edit building" })
-    .waitFor();
-  await interactionPage.keyboard.press("Escape");
-  await interactionPage
-    .getByRole("button", { name: "Edit Shared corridor" })
-    .click();
-  await interactionPage
-    .getByRole("dialog", { name: "Edit shared area" })
-    .waitFor();
-  await interactionPage.keyboard.press("Escape");
-  await interactionPage.getByRole("button", { name: /Flat 102/ }).click();
-  await interactionPage
-    .getByRole("button", { name: "Edit apartment details" })
-    .click();
-  assert.equal(
-    await interactionPage.getByLabel("Apartment name").inputValue(),
-    "Flat 102",
-  );
-  await interactionPage
-    .getByRole("button", { name: "Edit Living Room" })
-    .click();
-  await interactionPage.getByRole("dialog", { name: "Edit room" }).waitFor();
-  await interactionPage.keyboard.press("Escape");
-  await interactionContext.close();
+  const interactionCheck = (async () => {
+    const interactionContext = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      storageState,
+    });
+    const interactionPage = await interactionContext.newPage();
+    await interactionPage.goto(
+      `${baseURL}/?organization=${encodeURIComponent(organizationId)}`,
+      { waitUntil: "domcontentloaded" },
+    );
+    await interactionPage
+      .getByRole("button", { name: /Lekki Phase 1/ })
+      .click();
+    await interactionPage
+      .getByRole("button", { name: "Edit location" })
+      .click();
+    const dialog = interactionPage.getByRole("dialog", {
+      name: "Edit location",
+    });
+    await dialog.waitFor();
+    assert.equal(await dialog.getByLabel("Name").inputValue(), "Lekki Phase 1");
+    await interactionPage.screenshot({
+      path: "docs/qa/phase3a-edit-location-1440.png",
+    });
+    await interactionPage.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await interactionPage
+      .getByRole("button", { name: "Edit Building A" })
+      .click();
+    await interactionPage
+      .getByRole("dialog", { name: "Edit building" })
+      .waitFor();
+    await interactionPage.keyboard.press("Escape");
+    await interactionPage
+      .getByRole("button", { name: "Edit Shared corridor" })
+      .click();
+    await interactionPage
+      .getByRole("dialog", { name: "Edit shared area" })
+      .waitFor();
+    await interactionPage.keyboard.press("Escape");
+    await interactionPage.getByRole("button", { name: /Flat 102/ }).click();
+    await interactionPage
+      .getByRole("button", { name: "Edit apartment details" })
+      .click();
+    assert.equal(
+      await interactionPage.getByLabel("Apartment name").inputValue(),
+      "Flat 102",
+    );
+    await interactionPage
+      .getByRole("button", { name: "Edit Living Room" })
+      .click();
+    await interactionPage.getByRole("dialog", { name: "Edit room" }).waitFor();
+    await interactionPage.keyboard.press("Escape");
+    await interactionContext.close();
+  })();
+  await Promise.all([...dashboardViewportChecks, interactionCheck]);
 } finally {
   await browser.close();
 }

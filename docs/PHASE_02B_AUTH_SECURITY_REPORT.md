@@ -8,6 +8,7 @@
 - Password reset requires the official Better Auth token flow and revokes existing sessions.
 - Provider-neutral branded HTML/plain-text email templates use a Resend Worker adapter and `ExecutionContext.waitUntil`. Delivery errors log only the error class.
 - Signup, verification resend and recovery are protected by Turnstile Siteverify in non-local environments. Success, expected action and hostname are checked. Missing production configuration fails closed.
+- Verification and password-reset tokens have explicit one-hour validity. Sensitive authentication endpoints use explicit database-backed limits, and production rate-limit identity is derived only from Cloudflare's trusted edge header.
 - The existing Phase 3A responsive workspace and mobile account menu are preserved.
 
 No authentication schema rewrite was required: migration `0002_phase2_auth.sql` already contains Better Auth's user verification and verification-token tables. Existing users remain unverified until they complete verification; no migration silently marks them verified.
@@ -35,6 +36,8 @@ Automated tests cover email content escaping, Turnstile allow/deny/provider-fail
 The capture adapter is enabled only when the configured authentication URL is loopback, `APP_ENV` is not `production`, and a test key is present. Its retrieval endpoint requires that key. It is not a staging or production delivery fallback.
 
 Real Resend delivery, DNS reputation, bounce handling and Cloudflare's live Turnstile service still require owner-provided staging credentials. D1 cannot provide the transaction guarantees available in PostgreSQL for the multi-step password reset/session revocation operation; Better Auth reports failures, and this constraint remains documented.
+
+The integrated security remediation upgrades Better Auth from 1.6.34 to 1.7.25, resolving `GHSA-44jh-23m7-hpcf`, and sanitizes authentication IP headers before Better Auth receives them. See [Security remediation report](SECURITY_REMEDIATION_REPORT.md).
 
 Commands executed through 2026-11-16:
 

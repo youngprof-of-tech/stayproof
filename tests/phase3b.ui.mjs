@@ -104,42 +104,46 @@ try {
   await login.close();
   console.log("Authenticated inventory workspace.");
 
-  for (const [width, height] of [
-    [360, 800],
-    [390, 844],
-    [768, 1024],
-    [1024, 900],
-    [1440, 900],
-  ]) {
-    const context = await browser.newContext({
-      viewport: { width, height },
-      storageState,
-    });
-    const current = await context.newPage();
-    await current.goto(origin, { waitUntil: "domcontentloaded" });
-    await current
-      .getByRole("button", { name: "Inventory", exact: true })
-      .click();
-    await current.getByText("PlayStation 5", { exact: true }).waitFor();
-    assert.equal(
-      await current
-        .locator("html")
-        .evaluate((node) => node.scrollWidth === node.clientWidth),
-      true,
-      `inventory overflow at ${width}px`,
-    );
-    assert.equal(
-      await current.getByText("Shared generator", { exact: true }).isVisible(),
-      true,
-    );
-    if (width === 360 || width === 768 || width === 1440)
-      await current.screenshot({
-        path: `docs/qa/phase3b-inventory-${width}.png`,
-        fullPage: true,
+  await Promise.all(
+    [
+      [360, 800],
+      [390, 844],
+      [768, 1024],
+      [1024, 900],
+      [1440, 900],
+    ].map(async ([width, height]) => {
+      const context = await browser.newContext({
+        viewport: { width, height },
+        storageState,
       });
-    console.log(`Validated ${width}px inventory layout.`);
-    await context.close();
-  }
+      const current = await context.newPage();
+      await current.goto(origin, { waitUntil: "domcontentloaded" });
+      await current
+        .getByRole("button", { name: "Inventory", exact: true })
+        .click();
+      await current.getByText("PlayStation 5", { exact: true }).waitFor();
+      assert.equal(
+        await current
+          .locator("html")
+          .evaluate((node) => node.scrollWidth === node.clientWidth),
+        true,
+        `inventory overflow at ${width}px`,
+      );
+      assert.equal(
+        await current
+          .getByText("Shared generator", { exact: true })
+          .isVisible(),
+        true,
+      );
+      if (width === 360 || width === 768 || width === 1440)
+        await current.screenshot({
+          path: `docs/qa/phase3b-inventory-${width}.png`,
+          fullPage: true,
+        });
+      console.log(`Validated ${width}px inventory layout.`);
+      await context.close();
+    }),
+  );
 
   const interaction = await browser.newContext({
     viewport: { width: 390, height: 844 },

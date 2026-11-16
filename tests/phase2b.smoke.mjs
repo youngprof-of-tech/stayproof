@@ -24,6 +24,14 @@ test("verification and password recovery enforce the complete session lifecycle"
   const verificationUrl = await capturedEmail(account.email, "verification");
   const verified = await fetch(verificationUrl, { redirect: "manual" });
   assert.ok([302, 303].includes(verified.status));
+  const replayedVerification = await fetch(verificationUrl, {
+    redirect: "manual",
+  });
+  assert.equal(
+    replayedVerification.headers.has("set-cookie"),
+    false,
+    "replaying a consumed verification link cannot create a session",
+  );
 
   const signedIn = await signIn(account.email, account.password);
   assert.ok(signedIn.cookie);
