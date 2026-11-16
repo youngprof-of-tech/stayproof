@@ -21,8 +21,18 @@ import {
 import type { Membership } from "../api/organizations";
 import { Brand } from "./Brand";
 import { Properties } from "./Properties";
+import { Turnstile } from "./Turnstile";
 
-type User = { name: string; email: string };
+type User = { name: string; email: string; emailVerified: boolean };
+type AuthView =
+  | "signin"
+  | "register"
+  | "forgot"
+  | "reset"
+  | "check-email"
+  | "reset-sent"
+  | "reset-complete"
+  | "verified";
 
 async function api<T>(path: string, data?: object): Promise<T> {
   const response = await fetch(
@@ -83,12 +93,22 @@ export function Workspace() {
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [active, setActive] = useState<Membership | null>(null);
   const [creating, setCreating] = useState(false);
-  const [register, setRegister] = useState(false);
+  const initialAuth = new URLSearchParams(location.search).get("auth");
+  const [authView, setAuthView] = useState<AuthView>(
+    initialAuth === "reset"
+      ? "reset"
+      : initialAuth === "verified"
+        ? "verified"
+        : "signin",
+  );
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [properties, setProperties] = useState(false);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [pendingEmail, setPendingEmail] = useState("");
 
   async function choose(id: string) {
     const organization = await api<Membership>(
@@ -113,6 +133,13 @@ export function Workspace() {
     else setCreating(true);
   }
   useEffect(() => {
+    fetch("/api/auth/security-config")
+      .then(
+        async (response) =>
+          (await response.json()) as { turnstileSiteKey?: string | null },
+      )
+      .then((value) => setTurnstileSiteKey(value.turnstileSiteKey ?? null))
+      .catch(() => undefined);
     refresh()
       .catch(() =>
         setError("Could not load your workspace. Refresh to try again."),
@@ -148,6 +175,23 @@ export function Workspace() {
       {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
     </button>
   );
+  const register = authView === "register";
+  const authTitle =
+    authView === "forgot"
+      ? "Reset your password"
+      : authView === "reset"
+        ? "Choose a new password"
+        : authView === "check-email"
+          ? "Check your email"
+          : authView === "reset-sent"
+            ? "Check your email"
+            : authView === "reset-complete"
+              ? "Password updated"
+              : authView === "verified"
+                ? "Email verified"
+                : register
+                  ? "Create your account"
+                  : "Welcome back";
 
   return (
     <section aria-labelledby="workspace-title" className="workspace-card">
@@ -163,13 +207,25 @@ export function Workspace() {
         <>
           <div className="form-heading">
             <p className="eyebrow">Secure account access</p>
-            <h2 id="workspace-title">
-              {register ? "Create your account" : "Welcome back"}
-            </h2>
+            <h2 id="workspace-title">{authTitle}</h2>
             <p>
-              {register
-                ? "Start with your details. Your business setup comes next."
-                : "Sign in to manage your properties, assets and inspections."}
+              {authView === "forgot"
+                ? "Enter your email and we’ll send a secure reset link if an account exists."
+                : authView === "reset"
+                  ? "Use at least 12 characters for your new password."
+                  : authView === "check-email"
+                    ? pendingEmail
+                      ? "Open the verification link we sent, or request a fresh one below."
+                      : "Enter your account email to request a fresh verification link."
+                    : authView === "reset-sent"
+                      ? "If an account exists for that address, a secure reset link is on its way."
+                      : authView === "reset-complete"
+                        ? "Your password has been changed and existing sessions were revoked."
+                        : authView === "verified"
+                          ? "Your address is confirmed. Sign in to continue."
+                          : register
+                            ? "Start with your details. Your business setup comes next."
+                            : "Sign in to manage your properties, assets and inspections."}
             </p>
           </div>
           {error && (
@@ -177,82 +233,218 @@ export function Workspace() {
               {error}
             </p>
           )}
-          <form
-            className="auth-form"
-            onSubmit={(event) =>
-              submit(event, async (data) => {
-                await api(
-                  "auth/" + (register ? "sign-up/email" : "sign-in/email"),
-                  Object.fromEntries(data),
-                );
-                await refresh();
-              })
-            }
-          >
-            {register && (
-              <Field
-                label="Full name"
-                name="name"
-                icon={UserRound}
-                autoComplete="name"
-                maxLength={120}
-                placeholder="Your full name"
-              />
-            )}
-            <Field
-              label="Email address"
-              name="email"
-              icon={Mail}
-              type="email"
-              autoComplete="email"
-              maxLength={254}
-              placeholder="you@company.com"
-            />
-            <Field
-              label="Password"
-              name="password"
-              icon={LockKeyhole}
-              type={showPassword ? "text" : "password"}
-              autoComplete={register ? "new-password" : "current-password"}
-              minLength={register ? 12 : undefined}
-              maxLength={128}
-              placeholder={
-                register ? "At least 12 characters" : "Your password"
-              }
-              hint={register ? "Use at least 12 characters." : undefined}
-              trailing={passwordToggle}
-            />
-            <button
-              disabled={busy}
-              className="button primary-button"
-              type="submit"
-            >
-              {busy ? (
+          {["check-email", "reset-sent", "reset-complete", "verified"].includes(
+            authView,
+          ) ? (
+            <div className="auth-form">
+              {authView === "check-email" && (
                 <>
-                  <span className="spinner" />
-                  {register ? "Creating account…" : "Signing in…"}
+                  <Field
+                    label="Email address"
+                    name="verificationEmail"
+                    icon={Mail}
+                    type="email"
+                    autoComplete="email"
+                    maxLength={254}
+                    placeholder="you@company.com"
+                    value={pendingEmail}
+                    onChange={(event) => setPendingEmail(event.target.value)}
+                  />
+                  <Turnstile
+                    siteKey={turnstileSiteKey}
+                    action="resend"
+                    onToken={setTurnstileToken}
+                  />
+                  <button
+                    disabled={busy || !pendingEmail.trim()}
+                    className="button secondary-button"
+                    onClick={() =>
+                      void run(async () => {
+                        await api("auth/send-verification-email", {
+                          email: pendingEmail,
+                          callbackURL: `${location.origin}/?auth=verified`,
+                          turnstileToken,
+                        });
+                      })
+                    }
+                  >
+                    Resend verification email
+                  </button>
                 </>
-              ) : register ? (
-                "Create account"
-              ) : (
-                "Sign in"
               )}
-            </button>
-            <p className="form-switch">
-              {register ? "Already have an account?" : "New to StayProof?"}
               <button
-                type="button"
-                disabled={busy}
+                className="button primary-button"
                 onClick={() => {
-                  setRegister(!register);
-                  setShowPassword(false);
+                  setAuthView("signin");
                   setError("");
+                  history.replaceState(null, "", location.pathname);
                 }}
               >
-                {register ? "Sign in" : "Create an account"}
+                Continue to sign in
               </button>
-            </p>
-          </form>
+            </div>
+          ) : (
+            <form
+              className="auth-form"
+              onSubmit={(event) =>
+                submit(event, async (data) => {
+                  const values = Object.fromEntries(data) as Record<
+                    string,
+                    string
+                  >;
+                  if (authView === "forgot") {
+                    await api("auth/request-password-reset", {
+                      email: values.email,
+                      redirectTo: `${location.origin}/?auth=reset`,
+                      turnstileToken,
+                    });
+                    setAuthView("reset-sent");
+                  } else if (authView === "reset") {
+                    const token = new URLSearchParams(location.search).get(
+                      "token",
+                    );
+                    if (!token)
+                      throw new Error(
+                        "This reset link is invalid or has expired.",
+                      );
+                    await api("auth/reset-password", {
+                      newPassword: values.password,
+                      token,
+                    });
+                    setAuthView("reset-complete");
+                  } else {
+                    await api(
+                      "auth/" + (register ? "sign-up/email" : "sign-in/email"),
+                      {
+                        ...values,
+                        callbackURL: register
+                          ? `${location.origin}/?auth=verified`
+                          : undefined,
+                        turnstileToken: register ? turnstileToken : undefined,
+                      },
+                    );
+                    if (register) {
+                      setPendingEmail(values.email);
+                      setAuthView("check-email");
+                    } else await refresh();
+                  }
+                })
+              }
+            >
+              {register && (
+                <Field
+                  label="Full name"
+                  name="name"
+                  icon={UserRound}
+                  autoComplete="name"
+                  maxLength={120}
+                  placeholder="Your full name"
+                />
+              )}
+              {authView !== "reset" && (
+                <Field
+                  label="Email address"
+                  name="email"
+                  icon={Mail}
+                  type="email"
+                  autoComplete="email"
+                  maxLength={254}
+                  placeholder="you@company.com"
+                />
+              )}
+              {authView !== "forgot" && (
+                <Field
+                  label="Password"
+                  name="password"
+                  icon={LockKeyhole}
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={
+                    register || authView === "reset"
+                      ? "new-password"
+                      : "current-password"
+                  }
+                  minLength={register || authView === "reset" ? 12 : undefined}
+                  maxLength={128}
+                  placeholder={
+                    register ? "At least 12 characters" : "Your password"
+                  }
+                  hint={register ? "Use at least 12 characters." : undefined}
+                  trailing={passwordToggle}
+                />
+              )}
+              {(register || authView === "forgot") && (
+                <Turnstile
+                  siteKey={turnstileSiteKey}
+                  action={register ? "signup" : "password-reset"}
+                  onToken={setTurnstileToken}
+                />
+              )}
+              <button
+                disabled={busy}
+                className="button primary-button"
+                type="submit"
+              >
+                {busy ? (
+                  <>
+                    <span className="spinner" />
+                    {register
+                      ? "Creating account…"
+                      : authView === "forgot"
+                        ? "Sending…"
+                        : authView === "reset"
+                          ? "Updating…"
+                          : "Signing in…"}
+                  </>
+                ) : authView === "forgot" ? (
+                  "Send reset link"
+                ) : authView === "reset" ? (
+                  "Update password"
+                ) : register ? (
+                  "Create account"
+                ) : (
+                  "Sign in"
+                )}
+              </button>
+              {authView === "signin" && (
+                <div className="auth-help-links">
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setAuthView("check-email");
+                      setError("");
+                    }}
+                  >
+                    Resend verification
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setAuthView("forgot");
+                      setError("");
+                    }}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              )}
+              <p className="form-switch">
+                {register ? "Already have an account?" : "New to StayProof?"}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setAuthView(register ? "signin" : "register");
+                    setShowPassword(false);
+                    setError("");
+                  }}
+                >
+                  {register ? "Sign in" : "Create an account"}
+                </button>
+              </p>
+            </form>
+          )}
           <p className="security-note">
             <LockKeyhole size={14} />
             Your session is protected and managed securely.
@@ -307,7 +499,7 @@ export function Workspace() {
                         setUser(null);
                         setActive(null);
                         setMemberships([]);
-                        setRegister(false);
+                        setAuthView("signin");
                         setCreating(false);
                         history.replaceState(null, "", location.pathname);
                       })
