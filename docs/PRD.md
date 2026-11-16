@@ -14,12 +14,13 @@ Guard Lite may later associate supported tags and gateways with the same asset r
 
 ## Users and access
 
-- **Owner** controls the company, sees the whole portfolio and manages high-risk policy.
-- **Company-wide manager** operates across all authorized company locations.
+- **Property manager** is the primary daily user. A company-wide manager operates across the company; a location manager operates only assigned locations. Managers configure properties, coordinate work, review submissions and make attributable approval or correction decisions.
+- **Administrative Owner** controls organization governance, sees the whole portfolio and manages high-risk policy. This existing privileged role is not the same as the future Owner Viewer.
+- **Owner Viewer** is a future, separate, read-only oversight identity for a property owner who needs understandable status, evidence and history without operational or governance controls. Owners must not share a manager's credentials.
 - **Location manager** operates only assigned locations.
-- **Cleaner** performs assigned jobs and sees the minimum relevant unit, template and evidence context.
+- **Cleaner** is the primary mobile field-work user. A cleaner performs assigned jobs, records pre-existing issues, captures required before/after evidence and submits work for manager review. Submission is not approval.
 - **Cleaning-company personnel** work through an organization and job assignment while their individual submitting identity remains attributable.
-- **Maintenance personnel** see assigned equipment, faults and maintenance work.
+- **Maintenance personnel** are task-focused users who see assigned equipment and work, record the fault, repair activity, parts, evidence and functional-test result, then submit for independent manager verification. Technician completion is not verification.
 - **Security personnel** see assigned incidents and later Guard Lite information.
 
 One user may belong to several companies and hold appropriate assignments across several locations. Roles establish capabilities. Organization membership, location assignment and job assignment establish scope. See [Roles and permissions](ROLES_AND_PERMISSIONS.md).
@@ -63,6 +64,12 @@ A lightweight occupancy reference links a unit, expected period and optional ext
 
 Authorized staff can open a discrepancy for missing assets, damage, incomplete work, equipment failure, shared-facility fault or unexpected evidence changes. Records distinguish observation, allegation, investigation, finding and resolution. Findings may be supported or inconclusive. The system preserves unverified intervals and never automatically labels a person at fault.
 
+### Maintenance accountability
+
+After inventory, assignment and private-evidence foundations exist, an authorized manager can report a fault against the persistent asset or facility record and assign maintenance work. The technician records the fault observed, before-repair evidence, work performed, parts replaced, after-repair evidence, functional test result, submission time and optional cost/receipt. A manager separately reviews and verifies, disputes or requests correction. A photograph documents appearance; it does not conclusively prove that equipment functions.
+
+Maintenance history is chronological and attributable: report, assignment, technician updates, evidence receipts, test result, submission and manager decision retain actor and server time. A generator serving several apartments remains one facility with service links, and every maintenance event attaches to that one identity.
+
 ## Evidence requirements
 
 Evidence is private and authorization-scoped. Preserve originals in private storage. Generate square thumbnails and optimized display variants. Present before and after evidence together with stage, actor, server receipt time, device-reported capture time and timezone. Render display overlays without modifying originals. Support multiple photographs, explicit missing-photo states, enlargement, zoom, navigation and a historical timeline. See [Evidence and comparison](EVIDENCE_AND_COMPARISON.md).
@@ -71,7 +78,13 @@ For Nigerian locations, display time in Africa/Lagos unless the location has ano
 
 ## Dashboard requirements
 
-Owners see portfolio-wide summaries. Managers see only authorized locations. Future dashboards support filters by location, building, unit and date and show truthful operational states for shared equipment, upcoming turnovers, cleaning reviews, guest-ready units, incomplete inspections, discrepancies, incidents, maintenance issues and assigned personnel. Empty states must never fabricate counts, assets or alerts.
+The authenticated product is a Property Manager Workspace. Its first questions are: which properties am I responsible for, what needs attention, what was completed, what awaits my verification, which assets or facilities are faulty, and what history can I review? Managers see only authorized locations. Until the relevant records exist, the workspace shows the real property hierarchy only and does not simulate those operational answers.
+
+Future dashboards support filters by location, building, unit and date and show truthful operational states for shared equipment, upcoming turnovers, cleaning reviews, guest-ready units, incomplete inspections, discrepancies, incidents, maintenance issues and assigned personnel. The future Owner Viewer gets a simpler read-only oversight view rather than the manager's operational dashboard. Empty states must never fabricate counts, assets, jobs or alerts.
+
+## Accountability interaction model
+
+Operational interfaces distinguish assigned, in progress, submitted, reviewed, verified/approved, and disputed/needs-correction states. Reusable activity history shows actor, action, property or equipment, trusted server time, supporting evidence and verification state. Device-reported time remains separately labelled. Separate identities are required so the audit trail never depends on shared credentials.
 
 ## Security and integrity
 

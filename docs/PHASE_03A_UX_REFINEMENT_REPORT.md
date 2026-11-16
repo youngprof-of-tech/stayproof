@@ -6,6 +6,8 @@ The authenticated property experience now uses a reusable StayProof dashboard sh
 
 No inventory, cleaning, evidence, inspection, security-alert, billing or hardware feature was introduced.
 
+The product documentation now explicitly treats the property manager as the primary daily user, field workers as task-focused mobile users and the future Owner Viewer as a separate read-only identity. The privileged administrative Owner remains unchanged. Maintenance accountability and activity-history patterns are scheduled rather than represented as implemented.
+
 ## Public design research
 
 Only publicly accessible official material was reviewed. No private competitor screen was claimed or copied.
@@ -41,7 +43,7 @@ Completed screens and states include:
 - edit/archive location, building, apartment, room and shared-area forms
 - responsive search, loading, success and failure states
 
-Reusable patterns are documented in [Brand guidelines](BRAND_GUIDELINES.md). They include the dashboard shell, page intro, summary cards, property/location cards, breadcrumbs, labeled fields, buttons, modal dialog, status feedback, skeleton and empty state. `AGENTS.md` now requires the same research, HCI, accessibility and visual-QA discipline for future user-facing phases.
+Reusable patterns are documented in the [Design system](DESIGN_SYSTEM.md), with sources and synthesis in [Design reference research](DESIGN_REFERENCE_RESEARCH.md). Brand assets and tokens remain documented in [Brand guidelines](BRAND_GUIDELINES.md). `AGENTS.md` requires the same research, real-workflow, role-access, HCI, accessibility and visual-QA discipline for future user-facing phases.
 
 ## Browser QA
 
