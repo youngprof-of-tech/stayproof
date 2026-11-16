@@ -214,7 +214,9 @@ export function Workspace() {
                 : authView === "reset"
                   ? "Use at least 12 characters for your new password."
                   : authView === "check-email"
-                    ? "We sent a verification link. Open it to activate secure workspace access."
+                    ? pendingEmail
+                      ? "Open the verification link we sent, or request a fresh one below."
+                      : "Enter your account email to request a fresh verification link."
                     : authView === "reset-sent"
                       ? "If an account exists for that address, a secure reset link is on its way."
                       : authView === "reset-complete"
@@ -235,15 +237,26 @@ export function Workspace() {
             authView,
           ) ? (
             <div className="auth-form">
-              {authView === "check-email" && pendingEmail && (
+              {authView === "check-email" && (
                 <>
+                  <Field
+                    label="Email address"
+                    name="verificationEmail"
+                    icon={Mail}
+                    type="email"
+                    autoComplete="email"
+                    maxLength={254}
+                    placeholder="you@company.com"
+                    value={pendingEmail}
+                    onChange={(event) => setPendingEmail(event.target.value)}
+                  />
                   <Turnstile
                     siteKey={turnstileSiteKey}
                     action="resend"
                     onToken={setTurnstileToken}
                   />
                   <button
-                    disabled={busy}
+                    disabled={busy || !pendingEmail.trim()}
                     className="button secondary-button"
                     onClick={() =>
                       void run(async () => {
@@ -393,16 +406,28 @@ export function Workspace() {
                 )}
               </button>
               {authView === "signin" && (
-                <button
-                  type="button"
-                  className="text-button forgot-link"
-                  onClick={() => {
-                    setAuthView("forgot");
-                    setError("");
-                  }}
-                >
-                  Forgot password?
-                </button>
+                <div className="auth-help-links">
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setAuthView("check-email");
+                      setError("");
+                    }}
+                  >
+                    Resend verification
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setAuthView("forgot");
+                      setError("");
+                    }}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
               )}
               <p className="form-switch">
                 {register ? "Already have an account?" : "New to StayProof?"}

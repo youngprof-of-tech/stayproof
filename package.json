@@ -14,7 +14,10 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-isolation=none tests/*.test.ts",
+    "test:phase2": "node --test tests/phase2.smoke.mjs",
     "test:phase3a": "node --test tests/phase3a.smoke.mjs",
+    "test:phase2b": "node --test tests/phase2b.smoke.mjs",
+    "test:phase2b:production": "node --test tests/phase2b-production.smoke.mjs",
     "test:ui": "node tests/ui.qa.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

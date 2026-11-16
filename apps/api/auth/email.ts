@@ -10,6 +10,34 @@ export interface TransactionalEmailProvider {
   send(message: AuthEmail): Promise<void>;
 }
 
+const capturedEmails = new Map<string, AuthEmail[]>();
+
+export function captureEmailProvider(): TransactionalEmailProvider {
+  return {
+    async send(message) {
+      const key = message.to.trim().toLowerCase();
+      capturedEmails.set(key, [...(capturedEmails.get(key) ?? []), message]);
+    },
+  };
+}
+
+export function takeCapturedEmail(email: string, kind: AuthEmailKind) {
+  const key = email.trim().toLowerCase();
+  const messages = capturedEmails.get(key) ?? [];
+  let index = -1;
+  for (let candidate = messages.length - 1; candidate >= 0; candidate -= 1) {
+    if (messages[candidate].kind === kind) {
+      index = candidate;
+      break;
+    }
+  }
+  if (index < 0) return null;
+  const [message] = messages.splice(index, 1);
+  if (messages.length) capturedEmails.set(key, messages);
+  else capturedEmails.delete(key);
+  return message;
+}
+
 function escapeHtml(value: string) {
   return value.replace(
     /[&<>"']/g,

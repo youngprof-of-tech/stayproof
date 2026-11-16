@@ -1,30 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { apiRequest as request, signupAndVerify } from "./auth.fixture.mjs";
 
-const origin = process.env.STAYPROOF_TEST_ORIGIN ?? "http://127.0.0.1:8788";
-async function request(path, status, { data, cookie, method, key } = {}) {
-  const response = await fetch(origin + path, {
-    method: method ?? (data === undefined ? "GET" : "POST"),
-    headers: {
-      Origin: origin,
-      ...(cookie && { Cookie: cookie }),
-      ...(data && { "Content-Type": "application/json" }),
-      ...(key && { "Idempotency-Key": key }),
-    },
-    body: data === undefined ? undefined : JSON.stringify(data),
-  });
-  const body = await response.json();
-  assert.equal(response.status, status, `${path}: ${JSON.stringify(body)}`);
-  return { body, cookie: response.headers.getSetCookie()[0]?.split(";")[0] };
-}
 async function owner() {
-  const auth = await request("/api/auth/sign-up/email", 200, {
-    data: {
-      name: "Portfolio Owner",
-      email: `${randomUUID()}@example.com`,
-      password: randomUUID(),
-    },
+  const auth = await signupAndVerify({
+    name: "Portfolio Owner",
+    email: `${randomUUID()}@example.com`,
+    password: randomUUID(),
   });
   const organization = await request("/api/organizations", 201, {
     cookie: auth.cookie,
@@ -38,12 +21,10 @@ async function owner() {
   return { cookie: auth.cookie, organizationId: organization.body.id };
 }
 async function managerAccount() {
-  const auth = await request("/api/auth/sign-up/email", 200, {
-    data: {
-      name: "Location Manager",
-      email: `${randomUUID()}@example.com`,
-      password: randomUUID(),
-    },
+  const auth = await signupAndVerify({
+    name: "Location Manager",
+    email: `${randomUUID()}@example.com`,
+    password: randomUUID(),
   });
   const session = await request("/api/auth/get-session", 200, {
     cookie: auth.cookie,

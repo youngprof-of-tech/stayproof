@@ -1,5 +1,9 @@
 import { betterAuth } from "better-auth";
-import { resendEmailProvider } from "./auth/email";
+import {
+  captureEmailProvider,
+  resendEmailProvider,
+  takeCapturedEmail,
+} from "./auth/email";
 import { verifyTurnstile } from "./auth/turnstile";
 import { d1Readiness } from "./adapters/d1";
 import { d1Organizations } from "./adapters/organizations";
@@ -20,6 +24,7 @@ import {
 
 interface Env {
   DB: D1Database;
+  APP_ENV?: "development" | "test" | "production";
   BETTER_AUTH_SECRET?: string;
   BETTER_AUTH_URL?: string;
   RESEND_API_KEY?: string;
@@ -27,6 +32,7 @@ interface Env {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_HOSTNAME?: string;
+  AUTH_EMAIL_CAPTURE_KEY?: string;
 }
 
 function json(body: unknown, status = 200) {
@@ -56,7 +62,8 @@ export default {
     }
     try {
       const baseURL = new URL(env.BETTER_AUTH_URL);
-      const local = ["localhost", "127.0.0.1"].includes(baseURL.hostname);
+      const loopback = ["localhost", "127.0.0.1"].includes(baseURL.hostname);
+      const local = loopback && env.APP_ENV !== "production";
       if (
         baseURL.protocol !== "https:" &&
         !(local && baseURL.protocol === "http:")
@@ -76,8 +83,13 @@ export default {
           .bind(crypto.randomUUID(), actor, action, new Date().toISOString())
           .run();
       };
-      const emailProvider =
-        env.RESEND_API_KEY && env.AUTH_EMAIL_FROM
+      const captureEnabled =
+        env.APP_ENV !== "production" &&
+        loopback &&
+        Boolean(env.AUTH_EMAIL_CAPTURE_KEY);
+      const emailProvider = captureEnabled
+        ? captureEmailProvider()
+        : env.RESEND_API_KEY && env.AUTH_EMAIL_FROM
           ? resendEmailProvider(env.RESEND_API_KEY, env.AUTH_EMAIL_FROM)
           : null;
       const sendEmail = (
@@ -132,6 +144,23 @@ export default {
         },
       });
       if (path.startsWith("/api/auth/")) {
+        if (path === "/api/auth/test-email" && request.method === "GET") {
+          if (
+            !captureEnabled ||
+            request.headers.get("X-StayProof-Test-Key") !==
+              env.AUTH_EMAIL_CAPTURE_KEY
+          )
+            return json({ error: "Not found." }, 404);
+          const query = new URL(request.url).searchParams;
+          const email = query.get("email") ?? "";
+          const kind = query.get("kind");
+          if (kind !== "verification" && kind !== "password-reset")
+            return json({ error: "Not found." }, 404);
+          const message = takeCapturedEmail(email, kind);
+          return message
+            ? json({ actionUrl: message.actionUrl })
+            : json({ error: "Email not available." }, 404);
+        }
         if (path === "/api/auth/security-config" && request.method === "GET") {
           return json({ turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null });
         }

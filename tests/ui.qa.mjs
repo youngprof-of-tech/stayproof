@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright-core";
+import { signupAndVerify } from "./auth.fixture.mjs";
 
 const baseURL = process.env.STAYPROOF_TEST_ORIGIN ?? "http://127.0.0.1:8788";
 const browser = await chromium.launch({
@@ -75,22 +76,31 @@ try {
   );
   await page.keyboard.press("Tab");
   assert.equal(await page.locator(":focus").count(), 1);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Resend verification" }).click();
+  assert.equal(
+    await page.getByRole("heading", { name: "Check your email" }).isVisible(),
+    true,
+  );
+  assert.equal(await page.getByLabel("Email address").isVisible(), true);
   await context.close();
 
   const dashboardContext = await browser.newContext({
     viewport: { width: 1440, height: 900 },
   });
   const setupPage = await dashboardContext.newPage();
+  const dashboardAccount = {
+    name: "Phase 3A QA Owner",
+    email: `${randomUUID()}@example.com`,
+    password: `Qa-${randomUUID()}`,
+  };
+  await signupAndVerify(dashboardAccount);
   await setupPage.goto(baseURL, { waitUntil: "networkidle" });
-  await setupPage.getByRole("button", { name: "Create an account" }).click();
-  await setupPage.getByLabel("Full name").fill("Phase 3A QA Owner");
+  await setupPage.getByLabel("Email address").fill(dashboardAccount.email);
   await setupPage
-    .getByLabel("Email address")
-    .fill(`${randomUUID()}@example.com`);
-  await setupPage.locator('input[name="password"]').fill(`Qa-${randomUUID()}`);
-  await setupPage
-    .getByRole("button", { name: "Create account", exact: true })
-    .click();
+    .getByLabel("Password", { exact: true })
+    .fill(dashboardAccount.password);
+  await setupPage.getByRole("button", { name: "Sign in", exact: true }).click();
   await setupPage
     .getByRole("heading", { name: "Create a business organization" })
     .waitFor();

@@ -1,35 +1,16 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import {
+  apiRequest as request,
+  origin,
+  signupAndVerify,
+} from "./auth.fixture.mjs";
 
-const origin = process.env.STAYPROOF_TEST_ORIGIN ?? "http://127.0.0.1:8788";
 assert.ok(
   ["127.0.0.1", "localhost"].includes(new URL(origin).hostname),
   "Use an isolated local Worker.",
 );
-async function request(
-  path,
-  status,
-  { data, cookie, originHeader = origin } = {},
-) {
-  const response = await fetch(origin + path, {
-    method: data === undefined ? "GET" : "POST",
-    headers: {
-      Origin: originHeader,
-      ...(cookie && { Cookie: cookie }),
-      ...(data && { "Content-Type": "application/json" }),
-    },
-    body: data === undefined ? undefined : JSON.stringify(data),
-  });
-  const body = await response.json();
-  assert.equal(
-    response.status,
-    status,
-    path + " returned " + JSON.stringify(body.error ?? body.code ?? ""),
-  );
-  return { body, cookie: response.headers.getSetCookie()[0]?.split(";")[0] };
-}
-
 test("local Worker enforces auth, session lifecycle, and organization isolation", async () => {
   assert.deepEqual((await request("/api/health", 200)).body, { status: "ok" });
   await request("/api/organizations", 401);
@@ -39,15 +20,14 @@ test("local Worker enforces auth, session lifecycle, and organization isolation"
     password: randomUUID(),
   };
   const start = performance.now();
-  const signup = await request("/api/auth/sign-up/email", 200, {
-    data: account,
-  });
+  const signup = await signupAndVerify(account);
   console.log(
     "Registration wall time (ms):",
     Math.round(performance.now() - start),
   );
   assert.ok(signup.cookie);
-  await request("/api/auth/sign-up/email", 400, { data: account });
+  // Enumeration protection returns a generic success for an existing address.
+  await request("/api/auth/sign-up/email", 200, { data: account });
   await request("/api/auth/sign-in/email", 401, {
     data: { email: account.email, password: "invalid-password" },
   });
@@ -101,8 +81,9 @@ test("local Worker enforces auth, session lifecycle, and organization isolation"
       "owner",
     );
   }
-  const outsider = await request("/api/auth/sign-up/email", 200, {
-    data: { ...account, email: randomUUID() + "@example.com" },
+  const outsider = await signupAndVerify({
+    ...account,
+    email: randomUUID() + "@example.com",
   });
   await request("/api/organizations/" + id, 404, { cookie: outsider.cookie });
   await request("/api/organizations/" + second.body.id, 404, {

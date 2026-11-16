@@ -30,13 +30,17 @@ Local Turnstile may be omitted only when `BETTER_AUTH_URL` has hostname `localho
 
 ## Validation and residual work
 
-Automated tests cover email content escaping and Turnstile allow/deny/provider-failure behavior alongside the existing authentication, tenant, Phase 3A and UI suites. Real delivery, Cloudflare hostname enforcement and inbox link traversal require owner-provided staging credentials. D1 cannot provide the transaction guarantees available in PostgreSQL for the multi-step password reset/session revocation operation; Better Auth reports failures, and this constraint remains documented.
+Automated tests cover email content escaping, Turnstile allow/deny/provider-failure behavior and a real Better Auth/D1 lifecycle through a key-protected localhost capture adapter. The lifecycle verifies unverified denial, verification-link consumption, verified sign-in, generic unknown-email recovery, password reset, old-session invalidation, old-password rejection and reset-token replay rejection. Separate production-mode checks verify missing Turnstile configuration fails closed and database-backed authentication rate limiting returns HTTP 429. Phase 2, Phase 3A manager-scope and browser suites now create verified users through the same real verification flow.
 
-Commands executed on 2026-11-15:
+The capture adapter is enabled only when the configured authentication URL is loopback, `APP_ENV` is not `production`, and a test key is present. Its retrieval endpoint requires that key. It is not a staging or production delivery fallback.
+
+Real Resend delivery, DNS reputation, bounce handling and Cloudflare's live Turnstile service still require owner-provided staging credentials. D1 cannot provide the transaction guarantees available in PostgreSQL for the multi-step password reset/session revocation operation; Better Auth reports failures, and this constraint remains documented.
+
+Commands executed through 2026-11-16:
 
 - `npm run typecheck`, `npm run lint`, `npm test`, `npm run format:check`, `npm run build`, and `npm run build:worker`: passed. The unit suite reported 9/9 passing tests.
-- `npm run test:phase3a`: reached signup and failed as expected because the legacy fixture assumes an unverified signup receives immediate portfolio access. Phase 2B intentionally removes that behavior.
-- `npm run test:ui`: public sign-in/register responsive checks passed, then the legacy dashboard seeding step timed out at the same verification boundary. Authenticated Phase 3A UI screenshots and geometry checks passed before this phase; a full authenticated browser rerun requires a verified-user fixture or real staging email delivery.
+- `npm run test:phase2`, `npm run test:phase2b`, `npm run test:phase2b:production` and `npm run test:phase3a`: passed against isolated local D1 states.
+- `npm run test:ui`: passed for public authentication and the verified authenticated dashboard at 360, 390, 768, 1024 and 1440 pixels.
 
 ## UX references
 

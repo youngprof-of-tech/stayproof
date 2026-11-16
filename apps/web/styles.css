@@ -47,6 +47,11 @@ select {
   justify-self: end;
   padding: 0.25rem 0;
 }
+.auth-help-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
 .turnstile-wrap {
   min-height: 65px;
   overflow: hidden;

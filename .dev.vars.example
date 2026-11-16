@@ -1,6 +1,7 @@
 # Copy to .dev.vars and set a fresh random secret of at least 32 characters.
 BETTER_AUTH_SECRET=
 BETTER_AUTH_URL=http://127.0.0.1:8787
+APP_ENV=development
 # Required to exercise signup, verification and password recovery locally.
 RESEND_API_KEY=
 AUTH_EMAIL_FROM=StayProof <security@your-verified-domain.example>
@@ -8,3 +9,6 @@ AUTH_EMAIL_FROM=StayProof <security@your-verified-domain.example>
 TURNSTILE_SITE_KEY=
 TURNSTILE_SECRET_KEY=
 TURNSTILE_HOSTNAME=127.0.0.1
+# Automated tests only: a non-empty random key enables the local capture adapter.
+# Never configure this binding in staging or production.
+AUTH_EMAIL_CAPTURE_KEY=
