@@ -15,6 +15,6 @@ Each phase requires a separately approved implementation prompt.
 | 5     | operational dashboard and maintenance basics        | real scoped projections and basic service history pass tests                   |
 | Later | Guard Lite simulation, then hardware pilots         | existing inventory is reused and device integrity is demonstrated              |
 
-Phase 3A implements locations, optional buildings, units, rooms/shared areas and scoped manager assignments. Phase 3B should add the six persistent inventory kinds, including shared facilities and service links. Images, inspections, cleaning workflows, dashboards, QR codes, billing and hardware remain excluded.
+Phase 3A implements locations, optional buildings, units, rooms/shared areas and scoped manager assignments. Phase 3B implements the six persistent inventory kinds, including shared facilities and service links. Images, inspections, cleaning workflows, dashboards, QR codes, billing and hardware remain excluded.
 
 Phase 4A must prove jobs without image storage. Phase 4B follows accepted access and retention policy. Phase 4C adds occupancy evidence without turning a cleaning job into a stay. Hardware starts only after software workflows stabilize.

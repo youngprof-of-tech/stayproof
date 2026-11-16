@@ -2,7 +2,7 @@
 
 This document combines the implemented foundation with later target models. D1 and Drizzle are the first adapters. Domain IDs, repositories, timestamps and migrations remain portable to PostgreSQL.
 
-Phase 3A migration `0003_property_hierarchy.sql` implements locations, buildings, units, rooms, shared areas, explicit membership scopes, location assignments and portfolio idempotency. Inventory and later workflow families remain specifications only.
+Phase 3A migration `0003_property_hierarchy.sql` implements locations, buildings, units, rooms, shared areas, explicit membership scopes, location assignments and portfolio idempotency. Phase 3B migration `0004_inventory.sql` implements the common inventory identity, six kind-specific detail tables, scoped placements, facility service links and inventory idempotency. Later workflow families remain specifications only.
 
 ## Conventions
 
