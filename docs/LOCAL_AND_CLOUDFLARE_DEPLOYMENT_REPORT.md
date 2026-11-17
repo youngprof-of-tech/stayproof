@@ -9,12 +9,12 @@ Production deployment: not attempted
 
 ## Final gate status
 
-| Gate       | Status      | Evidence                                                                                             |
-| ---------- | ----------- | ---------------------------------------------------------------------------------------------------- |
-| LOCAL      | **PASS**    | Real Worker/D1/API and Chrome journeys passed on `http://127.0.0.1:5173`.                            |
-| STAGING    | **BLOCKED** | `npx wrangler whoami` reports that Wrangler is not authenticated. No staging resource was created.   |
-| REAL EMAIL | **BLOCKED** | No owner-authorized Resend account, verified sending domain or recipient-delivery test is available. |
-| TURNSTILE  | **BLOCKED** | No owner-authorized staging hostname or live Turnstile site/secret keys are available.               |
+| Gate       | Status           | Evidence                                                                                                                 |
+| ---------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| LOCAL      | **PASS**         | Real Worker/D1/API and Chrome journeys passed on `http://127.0.0.1:5173`.                                                |
+| STAGING    | **BASIC PASS**   | Worker, assets and D1 are live; health, signed-out session, configuration and owner-run registration/sign-in passed.     |
+| REAL EMAIL | **LIMITED PASS** | Resend delivered a real verification message and its link worked for the Resend account owner using the provider sender. |
+| TURNSTILE  | **BASIC PASS**   | A hostname-restricted managed widget protected the successful owner-run registration; adversarial cases remain untested. |
 
 ## Confirmed local failure and fix
 
@@ -72,16 +72,17 @@ No existing user database was reset. Destructive expiry testing used the dedicat
 
 ## Cloudflare staging configuration
 
-`wrangler.staging.toml.example` defines the required shape but is intentionally undeployable until its placeholders are replaced with real values:
+`wrangler.staging.toml.example` documents the required shape. An ignored, concrete `wrangler.staging.toml` was used for staging:
 
 - Worker: `stayproof-staging`
-- D1: `stayproof-staging-db`
+- URL: `https://stayproof-staging.stayproof-ng.workers.dev`
+- D1: `stayproof-staging-db` (`89262ace-e163-44e4-abbf-a34e6291309e`)
 - `APP_ENV=production`
 - exact HTTPS `BETTER_AUTH_URL`
 - exact `TURNSTILE_HOSTNAME`
 - public `TURNSTILE_SITE_KEY`
-- verified `AUTH_EMAIL_FROM`
-- actual staging D1 database ID
+- provider test sender `StayProof <onboarding@resend.dev>`
+- hostname-restricted managed Turnstile widget
 
 Encrypted Worker secrets:
 
@@ -89,41 +90,32 @@ Encrypted Worker secrets:
 - `RESEND_API_KEY`
 - `TURNSTILE_SECRET_KEY`
 
-`AUTH_EMAIL_CAPTURE_KEY` and `AUTH_TOKEN_TTL_SECONDS` are forbidden on staging. Production requires a separate inactive Worker, database, hostname and secret set; none was created.
+All four versioned migrations were applied remotely. The Worker and assets were deployed on 2026-11-17. All three encrypted bindings exist. `AUTH_EMAIL_CAPTURE_KEY` and `AUTH_TOKEN_TTL_SECONDS` are absent and forbidden on staging. Production requires a separate Worker, database, custom domain and secret set; none was created.
 
-## Authorization and provider blockers
+## Staging acceptance completed
 
-Wrangler returned: `You are not authenticated. Please run wrangler login.` The required owner action is:
+- Wrangler was authorized through Cloudflare's official device flow; no password or token entered source control.
+- Collision checks found no existing Worker or D1 database with the staging names before creation.
+- `GET /api/health`: HTTP 200, `{"status":"ok"}`, confirming remote D1 connectivity.
+- `GET /api/auth/get-session` while signed out: HTTP 200, `null`.
+- `GET /api/auth/security-config`: HTTP 200 with the intended public Turnstile site key.
+- The application shell returned HTTP 200 over HTTPS.
+- The owner completed a real browser registration, managed Turnstile challenge, Resend inbox receipt, verification-link operation and verified sign-in.
+- Cloudflare lists `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `TURNSTILE_SECRET_KEY` as encrypted secret bindings; values were not printed or committed.
 
-```sh
-npx wrangler login
-```
-
-Complete the official Cloudflare browser authorization and then resume this task. Do not provide a Cloudflare password. After authorization, the engineer must inspect existing resource names, create `stayproof-staging-db` only if collision-free, copy its real ID to ignored `wrangler.staging.toml`, review remote migration history, and apply migrations before deployment.
-
-Live acceptance also requires:
-
-1. an owner-controlled Resend account;
-2. a verified sending domain/identity with SPF and DKIM (and preferably DMARC);
-3. the Resend key stored through `wrangler secret put`, never chat or Git;
-4. a Turnstile widget restricted to the exact staging hostname; and
-5. site/secret keys stored in the correct public/encrypted bindings.
-
-No live email acceptance can be claimed until a real recipient confirms receipt and link operation. No Turnstile pass can be claimed until valid, missing, invalid, wrong-hostname/action and provider-failure cases run against the deployed hostname.
+This does not establish general public email readiness. `onboarding@resend.dev` is a provider test identity and the verified flow is limited to the Resend account owner's recipient address. Arbitrary-recipient verification requires an owner-controlled domain with authenticated DNS records.
 
 ## Safe deployment sequence
 
+Steps completed: Wrangler authorization, collision inspection, staging D1 creation, ignored configuration, managed Turnstile widget, encrypted bindings, migrations, production build and deliberate `stayproof-staging` deployment.
+
+Before production:
+
 1. Review and approve this PR against `security/auth-readiness-remediation`.
-2. Authorize Wrangler with the official browser flow.
-3. Inventory existing Cloudflare resources and avoid name collisions.
-4. Create only the staging D1 database and record its real ID in ignored configuration.
-5. Configure the verified Resend sender and staging Turnstile widget.
-6. Store all three secrets using Cloudflare encrypted bindings.
-7. list and review remote migrations; apply them to staging only.
-8. build and deploy `stayproof-staging` deliberately.
-9. execute the 20-item live acceptance matrix from the task brief, including real inbox receipt and external-network rate limiting.
-10. review logs and latency without recording tokens, links, credentials or personal data.
-11. obtain human approval. Do not automatically merge or deploy production.
+2. Obtain and authenticate an owner-controlled sending domain.
+3. Complete the remaining live acceptance matrix, including arbitrary-recipient inbox receipt and external-network rate limiting.
+4. Review logs and latency without recording tokens, links, credentials or personal data.
+5. Obtain human approval. Do not automatically merge or deploy production.
 
 ## CI/CD and pull-request position
 
@@ -135,10 +127,11 @@ The new GitHub Actions workflow performs read-only checkout plus format, lint, t
 
 ## Remaining security and readiness work
 
-- Cloudflare owner authorization and actual staging resource inspection.
-- Real Resend domain, delivery, bounce and complaint testing.
-- Live Turnstile accessibility and hostname/action/failure testing.
-- Staging migrations, HTTPS acceptance, two-network client-IP/rate-limit verification and latency/log review.
-- Backup/export and restore rehearsal before production approval.
+- Purchase an owner-controlled domain before public launch; configure SPF, DKIM and DMARC and replace the Resend provider test sender.
+- Test arbitrary-recipient delivery, spam placement, resend, password recovery, bounce and complaint behavior.
+- Complete missing, invalid, replayed, wrong-hostname/action and provider-failure Turnstile cases against staging.
+- Complete two-network client-IP/rate-limit verification plus latency and privacy-safe log review.
+- Complete staging authorization/isolation regression tests and the remainder of the 20-item live acceptance matrix.
+- Rehearse D1 backup/export and restore before production approval.
 
-Until those actions are completed, staging, real email and Turnstile remain blocked rather than passed.
+Staging is usable for owner testing, but production and unrestricted public registration are not approved.
