@@ -133,7 +133,10 @@ try {
               const bounds = button.getBoundingClientRect();
               return {
                 label: button.textContent?.trim(),
-                fontSize: Number.parseFloat(getComputedStyle(button).fontSize),
+                fontSize: Number.parseFloat(
+                  button.ownerDocument.defaultView?.getComputedStyle(button)
+                    .fontSize ?? "0",
+                ),
                 left: bounds.left,
                 right: bounds.right,
                 top: bounds.top,
