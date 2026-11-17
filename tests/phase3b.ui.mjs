@@ -119,6 +119,43 @@ try {
       });
       const current = await context.newPage();
       await current.goto(origin, { waitUntil: "domcontentloaded" });
+      if (width <= 700) {
+        const workspaceNavigation = current.getByRole("navigation", {
+          name: "Workspace navigation",
+        });
+        await workspaceNavigation
+          .getByRole("button", { name: "Properties", exact: true })
+          .waitFor();
+        const mobileNavigation = await workspaceNavigation
+          .getByRole("button")
+          .evaluateAll((buttons) =>
+            buttons.map((button) => {
+              const bounds = button.getBoundingClientRect();
+              return {
+                label: button.textContent?.trim(),
+                fontSize: Number.parseFloat(getComputedStyle(button).fontSize),
+                left: bounds.left,
+                right: bounds.right,
+                top: bounds.top,
+              };
+            }),
+          );
+        const propertiesTab = mobileNavigation.find(
+          ({ label }) => label === "Properties",
+        );
+        const inventoryTab = mobileNavigation.find(
+          ({ label }) => label === "Inventory",
+        );
+        assert.ok(propertiesTab, "mobile Properties tab is missing");
+        assert.ok(inventoryTab, "mobile Inventory tab is missing");
+        assert.ok(propertiesTab.fontSize >= 11, "Properties label is hidden");
+        assert.ok(inventoryTab.fontSize >= 11, "Inventory label is hidden");
+        assert.ok(
+          Math.abs(propertiesTab.top - inventoryTab.top) < 2,
+          "mobile workspace tabs are not in one horizontal row",
+        );
+        assert.ok(propertiesTab.left >= 0 && inventoryTab.right <= width);
+      }
       await current
         .getByRole("button", { name: "Inventory", exact: true })
         .click();
