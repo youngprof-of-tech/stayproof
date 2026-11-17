@@ -360,6 +360,22 @@ export default {
             400,
           );
         }
+        if (path.endsWith("/sign-in/email") && response.status === 403) {
+          return json(
+            {
+              error:
+                "Verify your email before signing in. Open the local inbox or request a fresh verification email.",
+              code: "EMAIL_VERIFICATION_REQUIRED",
+            },
+            403,
+          );
+        }
+        if (path.endsWith("/sign-in/email") && response.status === 401) {
+          return json(
+            { error: "The email address or password is incorrect." },
+            401,
+          );
+        }
         const result = new Response(response.body, response);
         result.headers.set("Cache-Control", "no-store");
         return result;
