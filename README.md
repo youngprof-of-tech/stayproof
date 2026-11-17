@@ -4,7 +4,7 @@ StayProof is a shortlet accountability platform. Phase 3A adds an authenticated 
 
 ## Local development
 
-Use Node.js 22.12+ and npm. No Cloudflare login, email provider, domain, Turnstile account or manually copied secret is required. From the repository root:
+Use Node.js 22.13+ and npm. No Cloudflare login, email provider, domain, Turnstile account or manually copied secret is required. From the repository root:
 
 ```sh
 npm ci
