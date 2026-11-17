@@ -14,7 +14,7 @@
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/*.test.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:phase2": "node --test tests/phase2.smoke.mjs",
     "test:phase3a": "node --test tests/phase3a.smoke.mjs",
     "test:phase3b": "node --test tests/phase3b.smoke.mjs",
