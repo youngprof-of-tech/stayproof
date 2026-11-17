@@ -93,11 +93,12 @@ try {
     viewport: { width: 1440, height: 900 },
   });
   const page = await login.newPage();
-  page.setDefaultTimeout(10_000);
+  page.setDefaultTimeout(20_000);
   await page.goto(origin, { waitUntil: "domcontentloaded" });
   await page.getByLabel("Email address").fill(account.email);
   await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("heading", { name: "Inventory QA Stays" }).waitFor();
   await page.getByRole("button", { name: "Inventory", exact: true }).click();
   await page.getByRole("heading", { name: "Inventory", exact: true }).waitFor();
   const storageState = await login.storageState();

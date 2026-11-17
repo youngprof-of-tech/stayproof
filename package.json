@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:local": "node scripts/dev-local.mjs && wrangler dev --port 5173",
     "dev:worker": "wrangler dev --port 8787",
     "db:migrate:local": "wrangler d1 migrations apply stayproof --local",
     "build": "vite build",
@@ -21,6 +22,8 @@
     "test:phase2b": "node --test tests/phase2b.smoke.mjs",
     "test:phase2b:production": "node --test tests/phase2b-production.smoke.mjs",
     "test:ui": "node tests/ui.qa.mjs",
+    "test:local-auth:ui": "node tests/local-auth.ui.mjs",
+    "test:local-auth:expiry": "node tests/local-auth-expiry.smoke.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
