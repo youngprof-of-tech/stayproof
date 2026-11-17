@@ -1,5 +1,6 @@
 import {
   Building2,
+  ClipboardCheck,
   ChevronDown,
   Eye,
   EyeOff,
@@ -24,6 +25,7 @@ import { Brand } from "./Brand";
 import { Properties } from "./Properties";
 import { Inventory } from "./Inventory";
 import { Turnstile } from "./Turnstile";
+import { Cleaning } from "./Cleaning";
 
 type User = { name: string; email: string; emailVerified: boolean };
 type AuthView =
@@ -109,6 +111,7 @@ export function Workspace() {
   const [error, setError] = useState("");
   const [properties, setProperties] = useState(false);
   const [inventory, setInventory] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
@@ -119,8 +122,9 @@ export function Workspace() {
     );
     setActive(organization);
     setCreating(false);
-    setProperties(true);
+    setProperties(organization.role !== "cleaner");
     setInventory(false);
+    setCleaning(organization.role === "cleaner");
     history.replaceState(null, "", "?organization=" + encodeURIComponent(id));
   }
   async function refresh(
@@ -474,23 +478,39 @@ export function Workspace() {
               <strong>{active?.name ?? "StayProof"}</strong>
             </div>
             <nav aria-label="Workspace navigation">
+              {active?.role !== "cleaner" && (
+                <>
+                  <button
+                    className={properties ? "active" : ""}
+                    onClick={() => {
+                      setProperties(true);
+                      setInventory(false);
+                      setCleaning(false);
+                    }}
+                  >
+                    <Building2 size={18} /> Properties
+                  </button>
+                  <button
+                    className={inventory ? "active" : ""}
+                    onClick={() => {
+                      setInventory(true);
+                      setProperties(false);
+                      setCleaning(false);
+                    }}
+                  >
+                    <Package size={18} /> Inventory
+                  </button>
+                </>
+              )}
               <button
-                className={properties ? "active" : ""}
+                className={cleaning ? "active" : ""}
                 onClick={() => {
-                  setProperties(true);
+                  setCleaning(true);
+                  setProperties(false);
                   setInventory(false);
                 }}
               >
-                <Building2 size={18} /> Properties
-              </button>
-              <button
-                className={inventory ? "active" : ""}
-                onClick={() => {
-                  setInventory(true);
-                  setProperties(false);
-                }}
-              >
-                <Package size={18} /> Inventory
+                <ClipboardCheck size={18} /> Cleaning
               </button>
             </nav>
             <div className="sidebar-trust">
@@ -566,7 +586,9 @@ export function Workspace() {
                 </span>
               </label>
             )}
-            {inventory && active ? (
+            {cleaning && active ? (
+              <Cleaning organization={active} />
+            ) : inventory && active ? (
               <Inventory organization={active} />
             ) : properties && active ? (
               <Properties

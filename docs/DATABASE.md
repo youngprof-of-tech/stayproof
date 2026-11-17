@@ -44,3 +44,9 @@ Cleaning jobs and occupancy references use distinct state machines. Final inspec
 - Unique idempotency key per organization and operation family.
 
 Dashboard totals are projections from authoritative records and expose freshness. Migrations are ordered, immutable after deployment and tested against empty and upgraded fixture databases. Prefer expand, backfill, switch and contract. D1 batch atomicity must be tested per workflow.
+
+## Phase 4A cleaning operations
+
+Migrations `0005_cleaning_operations.sql` and `0006_cleaning_submission_tenant_key.sql` add cleaner profiles and optional cleaning companies; checklist templates, immutable versions and ordered stage-aware items; cleaning jobs with server timestamps and optimistic versions; job-item snapshots with stable inventory references; and append-only submissions, reviews and lifecycle events.
+
+Composite tenant keys and queue indexes bound manager and cleaner queries. Stable text IDs, ISO timestamps and explicit checks remain portable. A PostgreSQL adapter can use JSONB and full transactions without changing application contracts.

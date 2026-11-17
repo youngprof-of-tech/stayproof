@@ -99,3 +99,11 @@ Authentication remains an edge adapter: Better Auth owns tokens and sessions, wh
 - Offline synchronization introduces duplicate and conflict risks.
 - Audit append-only behavior is an application and access-control property unless later strengthened with external anchoring.
 - Expanded scope can create unusable workflows. Phase prompts must preserve simple defaults and test the one-apartment path.
+
+## Phase 4A turnover implementation
+
+The turnover boundary is implemented behind `apps/api/cleaning.ts` and `apps/api/adapters/cleaning.ts`. HTTP routing authenticates the session, then the adapter resolves organization membership, manager location scope or exact cleaner assignment before every query. UI code receives only scoped jobs and never supplies authorization roles.
+
+Checklist template versions are immutable item sets. A job stores the selected version ID and copies item labels, stages, requirements and stable inventory references into `cleaning_job_items`. Later template edits cannot change historical work. Submissions store append-only snapshots; reviews and lifecycle events remain separate attributable rows.
+
+Phase 4B can attach private evidence to stable job, job-item/observation and submission identities without replacing inventory or changing this lifecycle. Phase 4A deliberately contains no file input or storage binding.

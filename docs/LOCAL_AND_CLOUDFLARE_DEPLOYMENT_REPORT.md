@@ -22,7 +22,7 @@ The original `Authentication is unavailable.` response was the Worker's intended
 
 `npm run dev:local` now performs a local-only bootstrap:
 
-1. verifies Node.js 22.12+ and npm;
+1. verifies Node.js 22.13+ and npm;
 2. creates or repairs ignored `.dev.vars` without replacing valid values;
 3. generates separate cryptographically secure Better Auth and capture keys;
 4. fixes the exact origin at `http://127.0.0.1:5173` and `APP_ENV=development`;

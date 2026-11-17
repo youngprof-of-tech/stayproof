@@ -1292,6 +1292,307 @@ body:has(.dashboard-shell) .workspace-card {
     border-bottom: 1px solid var(--border);
   }
 }
+
+.cleaning-panel {
+  display: grid;
+  gap: 20px;
+  padding-bottom: 48px;
+}
+.cleaning-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+.cleaning-header h3 {
+  margin: 4px 0 6px;
+  font-size: clamp(1.45rem, 3vw, 2rem);
+}
+.cleaning-header > div > p:last-child {
+  margin: 0;
+  color: var(--muted);
+  max-width: 650px;
+}
+.cleaning-actions,
+.form-buttons {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cleaning-form,
+.job-detail,
+.review-card,
+.history-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: clamp(16px, 3vw, 24px);
+  box-shadow: 0 8px 26px rgba(16, 42, 43, 0.05);
+}
+.cleaning-form {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+}
+.cleaning-form h4,
+.job-detail h4 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.cleaning-form > p {
+  margin: -8px 0 0;
+  color: var(--muted);
+}
+.cleaning-form label,
+.review-card label {
+  display: grid;
+  gap: 7px;
+  font-weight: 700;
+}
+.cleaning-form input,
+.cleaning-form select,
+.cleaning-form textarea,
+.review-card select,
+.review-card textarea,
+.item-fields input,
+.item-fields select {
+  width: 100%;
+  border: 1px solid #bdcbc6;
+  border-radius: 11px;
+  background: #fff;
+  color: var(--ink);
+  padding: 12px;
+  font: inherit;
+}
+.empty-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px;
+  border-radius: 12px;
+  background: #f1f8e6;
+  color: var(--ink);
+}
+.job-list {
+  display: grid;
+  gap: 12px;
+}
+.job-list > button {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 1fr) minmax(220px, 1.4fr) minmax(
+      150px,
+      1fr
+    );
+  gap: 14px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 16px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+.job-list > button:hover {
+  border-color: var(--teal);
+  box-shadow: 0 8px 22px rgba(16, 42, 43, 0.07);
+}
+.job-list small {
+  color: var(--muted);
+}
+.job-status {
+  display: inline-flex;
+  width: fit-content;
+  padding: 5px 9px;
+  border-radius: 99px;
+  background: #edf2ef;
+  color: #445b57;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.status-submitted,
+.status-correction_requested {
+  background: #fff2ce;
+  color: #735315;
+}
+.status-reviewed,
+.status-closed {
+  background: #e4f5d0;
+  color: #285a35;
+}
+.status-in_progress {
+  background: #dff3f0;
+  color: #0b625c;
+}
+.cleaning-empty {
+  text-align: center;
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  padding: 48px 18px;
+  border: 1px dashed #b9c9c3;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.7);
+}
+.cleaning-empty h4,
+.cleaning-empty p {
+  margin: 0;
+}
+.cleaning-empty p {
+  color: var(--muted);
+  max-width: 520px;
+}
+.job-detail {
+  display: grid;
+  gap: 20px;
+}
+.job-detail-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  align-items: flex-start;
+}
+.job-detail-heading h4 {
+  margin-top: 8px;
+}
+.job-detail-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.sync-state {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 0.8rem;
+  font-weight: 750;
+  background: #edf7f3;
+  color: #17675f;
+}
+.sync-local {
+  background: #fff2ce;
+  color: #735315;
+}
+.progress-block {
+  display: grid;
+  gap: 8px;
+}
+.progress-block > div {
+  display: flex;
+  justify-content: space-between;
+}
+.progress-block progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--teal);
+}
+.checklist-stage {
+  display: grid;
+  gap: 10px;
+}
+.checklist-stage h5,
+.review-card h5,
+.history-card h5 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 1rem;
+}
+.checklist-stage article {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fbfcfa;
+}
+.checklist-stage article.complete {
+  background: #f3f9ed;
+}
+.checklist-stage article > label {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.checklist-stage input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--teal);
+  flex: none;
+}
+.checklist-stage label span {
+  display: grid;
+  gap: 3px;
+}
+.checklist-stage label small {
+  color: var(--muted);
+  font-weight: 600;
+}
+.item-fields {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.45fr) 1fr;
+  gap: 10px;
+  padding-left: 33px;
+}
+.submit-job {
+  min-height: 50px;
+}
+.review-card {
+  display: grid;
+  gap: 14px;
+  background: #f7faf5;
+}
+.review-card p {
+  margin: -7px 0 0;
+  color: var(--muted);
+}
+.history-card {
+  display: grid;
+  gap: 12px;
+}
+.history-card article {
+  display: grid;
+  gap: 4px;
+  border-left: 3px solid var(--lime);
+  padding-left: 12px;
+}
+.history-card span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.history-card p {
+  margin: 4px 0 0;
+}
+
+@media (max-width: 760px) {
+  .cleaning-header,
+  .job-detail-heading {
+    flex-direction: column;
+  }
+  .cleaning-actions {
+    width: 100%;
+  }
+  .cleaning-actions .button {
+    flex: 1;
+  }
+  .job-list > button {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  .item-fields {
+    grid-template-columns: 1fr;
+    padding-left: 0;
+  }
+  .cleaning-form .field-row {
+    grid-template-columns: 1fr;
+  }
+}
 .property-topbar {
   display: none;
 }
@@ -1526,30 +1827,50 @@ body:has(.dashboard-shell) .workspace-card {
 @media (max-width: 700px) {
   .dashboard-shell {
     display: block;
-    padding-bottom: 70px;
+    padding-bottom: calc(78px + env(safe-area-inset-bottom));
   }
   .dashboard-sidebar {
     position: fixed;
     inset: auto 0 0;
     z-index: 30;
     width: 100%;
-    height: 64px;
+    height: calc(70px + env(safe-area-inset-bottom));
     flex-direction: row;
     justify-content: center;
-    padding: 0.5rem;
+    padding: 0.4rem 0.55rem calc(0.4rem + env(safe-area-inset-bottom));
     border-top: 1px solid rgb(255 255 255 / 12%);
+    box-shadow: 0 -8px 24px rgb(9 39 39 / 14%);
   }
   .dashboard-brand,
   .sidebar-organization,
   .sidebar-trust {
     display: none;
   }
+  .dashboard-sidebar nav {
+    width: min(100%, 520px);
+    height: 100%;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+  .dashboard-sidebar nav button:not(.active),
   .dashboard-sidebar nav button,
   .dashboard-sidebar nav button.active {
-    width: auto;
-    min-width: 112px;
-    padding: 0 0.85rem;
-    font-size: 0.75rem;
+    width: 100%;
+    min-width: 0;
+    min-height: 54px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.2rem;
+    padding: 0.3rem 0.4rem;
+    font-size: 0.7rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .dashboard-sidebar nav button svg {
+    width: 19px;
+    height: 19px;
+    flex: 0 0 auto;
   }
   .dashboard-main {
     padding: 0.8rem 0.85rem 1.5rem;

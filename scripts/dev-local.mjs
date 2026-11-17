@@ -16,14 +16,14 @@ function fail(message) {
 }
 
 const [major, minor] = process.versions.node.split(".").map(Number);
-if (major < 22 || (major === 22 && minor < 12))
-  fail(`Node.js 22.12+ is required; found ${process.versions.node}.`);
+if (major < 22 || (major === 22 && minor < 13))
+  fail(`Node.js 22.13+ is required; found ${process.versions.node}.`);
 if (
   !npmCli ||
   spawnSync(process.execPath, [npmCli, "--version"], { stdio: "ignore" })
     .status !== 0
 )
-  fail("npm is unavailable. Install Node.js 22.12+ and retry.");
+  fail("npm is unavailable. Install Node.js 22.13+ and retry.");
 
 function parseVars(source) {
   return new Map(
