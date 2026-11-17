@@ -20,3 +20,12 @@ The current `Owner` role is the administrative organization owner and retains go
 Every list, count, export and object lookup applies the same scope rules. Parent access does not permit crossing organizations. Assignment changes are audited. Sensitive grants, ownership changes, bulk exports and destructive actions may require step-up or separate approval.
 
 Phase 3 must include negative tests for cross-organization access, unassigned locations, unassigned jobs, retired memberships, guessed IDs and scoped aggregate leakage.
+
+## Phase 4A enforcement
+
+- Owners, administrators and managers manage templates, cleaner assignments and jobs only within company/location scope.
+- A cleaner is onboarded by verified email, retaining individual identity and optional cleaning-company attribution. Administrators never enter opaque user IDs.
+- Cleaner APIs return only jobs assigned to the authenticated user. Cleaner navigation excludes Properties and Inventory.
+- Only the assigned cleaner can start, edit and submit. Cleaners cannot review.
+- Only an authorized manager can approve, request correction, cancel or close. The assigned cleaner cannot approve their own submission.
+- Cross-organization and unauthorized location reads return not-found responses.

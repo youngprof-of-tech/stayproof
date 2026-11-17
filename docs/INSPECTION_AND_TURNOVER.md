@@ -17,3 +17,13 @@ An occupancy reference records only the minimum identifiers and dates needed to 
 A difference can open a discrepancy with links to subjects, observations and evidence. Investigation events append notes and requested actions. Findings and resolutions are separately authorized. Missing evidence, changed condition and failed operational checks are facts. Responsibility remains undetermined until an authorized finding states it.
 
 Inspections do not create inventory. They observe persistent assets, fixtures, room-condition subjects, consumables, checks or shared facilities.
+
+## Implemented Phase 4A workflow
+
+Managers create versioned apartment or room-type checklists, add an existing verified StayProof account as a cleaner, and schedule a unit job. Each job snapshots its template version. Cleaners see only assigned jobs and work through before, during and after stages.
+
+The implemented lifecycle is `scheduled` or `assigned` → `in_progress` → `submitted` → `reviewed` → `closed`, with `correction_requested` → `in_progress` → resubmission and explicit cancellation before submission. Server policy rejects invalid transitions and stale versions. Submission never approves work.
+
+Conditions and exceptions remain observations against job-item snapshots and may retain stable inventory references. Every submission, correction, review and transition remains attributable.
+
+Before contacting the server, the cleaner UI stores the latest unsynchronized checklist mutation under a user/organization/job-scoped local key. It labels local, synchronizing and synchronized states, offers retry, and never claims an offline submission succeeded. No token, password or photograph is stored.

@@ -16,6 +16,7 @@ import { d1Readiness } from "./adapters/d1";
 import { d1Organizations } from "./adapters/organizations";
 import { d1Portfolio } from "./adapters/portfolio";
 import { d1Inventory } from "./adapters/inventory";
+import { d1Cleaning } from "./adapters/cleaning";
 import { handleApi } from "./http";
 import { authorizeOrganization, businessInput } from "./organizations";
 import {
@@ -35,6 +36,15 @@ import {
   inventoryUpdateInput,
   serviceLinkInput,
 } from "./inventory";
+import {
+  assignmentInput,
+  cleanerInput,
+  itemUpdateInput,
+  jobInput,
+  reviewInput,
+  templateInput,
+  versionInput,
+} from "./cleaning";
 
 interface Env {
   DB: D1Database;
@@ -410,6 +420,196 @@ export default {
           { id: await organizations.create(session.user.id, input.data) },
           201,
         );
+      }
+      const cleaningMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/(cleaners|checklist-templates|cleaning-jobs)(?:\/([^/]+))?(?:\/(assign|start|submit|review|items|cancel|close))?(?:\/([^/]+))?$/,
+      );
+      if (cleaningMatch) {
+        const organizationId = decodeURIComponent(cleaningMatch[1]);
+        const resource = cleaningMatch[2];
+        const resourceId = cleaningMatch[3]
+          ? decodeURIComponent(cleaningMatch[3])
+          : undefined;
+        const action = cleaningMatch[4];
+        const childId = cleaningMatch[5]
+          ? decodeURIComponent(cleaningMatch[5])
+          : undefined;
+        const cleaning = d1Cleaning(env.DB);
+        const access = await cleaning.access(session.user.id, organizationId);
+        if (!access)
+          return json({ error: "Cleaning workspace not found." }, 404);
+        if (resource === "cleaners") {
+          if (request.method === "GET")
+            return json(await cleaning.listCleaners(access));
+          if (request.method === "POST") {
+            const parsed = cleanerInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            if (!parsed.success)
+              return json(
+                { error: "Check the cleaner information and try again." },
+                400,
+              );
+            const result = await cleaning.addCleaner(access, parsed.data);
+            return result
+              ? json(result, 201)
+              : json(
+                  {
+                    error:
+                      "Use an existing verified cleaner account that is not already assigned another role.",
+                  },
+                  400,
+                );
+          }
+        }
+        if (resource === "checklist-templates") {
+          if (request.method === "GET")
+            return json(await cleaning.listTemplates(access));
+          if (request.method === "POST") {
+            const parsed = templateInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            if (!parsed.success)
+              return json(
+                { error: "Check the checklist template and try again." },
+                400,
+              );
+            const result = resourceId
+              ? await cleaning.versionTemplate(access, resourceId, parsed.data)
+              : await cleaning.createTemplate(access, parsed.data);
+            return result
+              ? json(result, 201)
+              : json({ error: "Forbidden." }, 403);
+          }
+        }
+        if (resource === "cleaning-jobs") {
+          if (request.method === "GET" && !resourceId)
+            return json(await cleaning.listJobs(access));
+          if (request.method === "GET" && resourceId && !action) {
+            const result = await cleaning.detail(access, resourceId);
+            return result
+              ? json(result)
+              : json({ error: "Cleaning job not found." }, 404);
+          }
+          if (request.method === "POST" && !resourceId) {
+            const parsed = jobInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            const key = request.headers.get("Idempotency-Key");
+            if (!parsed.success || !key || key.length > 100)
+              return json(
+                { error: "Check the job information and try again." },
+                400,
+              );
+            const result = await cleaning.createJob(access, parsed.data, key);
+            return result
+              ? json(result, result.replayed ? 200 : 201)
+              : json(
+                  { error: "The unit, template or cleaner is unavailable." },
+                  400,
+                );
+          }
+          if (request.method === "POST" && resourceId && action === "assign") {
+            const parsed = assignmentInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            return parsed.success &&
+              (await cleaning.assign(access, resourceId, parsed.data))
+              ? json({ updated: true })
+              : json(
+                  { error: "Job changed or assignment is unavailable." },
+                  409,
+                );
+          }
+          if (request.method === "POST" && resourceId && action === "start") {
+            const parsed = versionInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            return parsed.success &&
+              (await cleaning.start(access, resourceId, parsed.data.version))
+              ? json({ updated: true })
+              : json({ error: "Job changed or cannot be started." }, 409);
+          }
+          if (
+            request.method === "PATCH" &&
+            resourceId &&
+            action === "items" &&
+            childId
+          ) {
+            const parsed = itemUpdateInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            return parsed.success &&
+              (await cleaning.updateItem(
+                access,
+                resourceId,
+                childId,
+                parsed.data,
+              ))
+              ? json({ updated: true })
+              : json({ error: "Job changed. Refresh before continuing." }, 409);
+          }
+          if (request.method === "POST" && resourceId && action === "submit") {
+            const parsed = versionInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            const key = request.headers.get("Idempotency-Key");
+            if (!parsed.success || !key || key.length > 100)
+              return json({ error: "Submission information is invalid." }, 400);
+            const result = await cleaning.submit(
+              access,
+              resourceId,
+              parsed.data.version,
+              key,
+            );
+            return result
+              ? json(result, result.replayed ? 200 : 201)
+              : json(
+                  {
+                    error:
+                      "Complete every required check or refresh the changed job.",
+                  },
+                  409,
+                );
+          }
+          if (request.method === "POST" && resourceId && action === "review") {
+            const parsed = reviewInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            return parsed.success &&
+              (await cleaning.review(access, resourceId, parsed.data))
+              ? json({ updated: true })
+              : json(
+                  {
+                    error:
+                      "Only an authorized manager can review the latest submission.",
+                  },
+                  409,
+                );
+          }
+          if (
+            request.method === "POST" &&
+            resourceId &&
+            (action === "cancel" || action === "close")
+          ) {
+            const parsed = versionInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            return parsed.success &&
+              (await cleaning.transition(
+                access,
+                resourceId,
+                action,
+                parsed.data.version,
+              ))
+              ? json({ updated: true })
+              : json(
+                  { error: "The requested job transition is not allowed." },
+                  409,
+                );
+          }
+        }
+        return json({ error: "Method not allowed." }, 405);
       }
       const inventoryMatch = path.match(
         /^\/api\/organizations\/([^/]+)\/inventory(?:\/([^/]+))?(?:\/(service-links))?$/,
