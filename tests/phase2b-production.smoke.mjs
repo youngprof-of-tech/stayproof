@@ -32,6 +32,11 @@ test("production mode fails closed without Turnstile configuration", async () =>
   });
 });
 
+test("production mode does not expose the local inbox", async () => {
+  const response = await fetch(`${workerOrigin}/api/auth/dev-inbox`);
+  assert.equal(response.status, 404);
+});
+
 test("production mode applies database-backed authentication rate limiting", async () => {
   const responses = await Promise.all(
     Array.from({ length: 120 }, (_, index) =>

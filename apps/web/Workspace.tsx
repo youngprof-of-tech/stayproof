@@ -241,6 +241,15 @@ export function Workspace() {
             authView,
           ) ? (
             <div className="auth-form">
+              {["check-email", "reset-sent"].includes(authView) &&
+                ["127.0.0.1", "localhost"].includes(location.hostname) && (
+                  <a
+                    className="button secondary-button"
+                    href="/api/auth/dev-inbox"
+                  >
+                    Open local email inbox
+                  </a>
+                )}
               {authView === "check-email" && (
                 <>
                   <Field

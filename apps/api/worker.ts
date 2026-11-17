@@ -1,6 +1,8 @@
 import { betterAuth } from "better-auth";
 import {
   captureEmailProvider,
+  findCapturedEmail,
+  listCapturedEmails,
   resendEmailProvider,
   takeCapturedEmail,
 } from "./auth/email";
@@ -45,6 +47,7 @@ interface Env {
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_HOSTNAME?: string;
   AUTH_EMAIL_CAPTURE_KEY?: string;
+  AUTH_TOKEN_TTL_SECONDS?: string;
 }
 
 function json(body: unknown, status = 200) {
@@ -52,6 +55,40 @@ function json(body: unknown, status = 200) {
     status,
     headers: { "Cache-Control": "no-store" },
   });
+}
+
+function escapeHtml(value: string) {
+  return value.replace(
+    /[&<>"']/g,
+    (character) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        character
+      ]!,
+  );
+}
+
+function localInbox() {
+  const messages = listCapturedEmails();
+  const rows = messages.length
+    ? messages
+        .map(
+          (message) =>
+            `<li><div><strong>${message.kind === "verification" ? "Verify email" : "Reset password"}</strong><span>${escapeHtml(message.to)}</span><time>${escapeHtml(message.createdAt)}</time></div><a href="/api/auth/dev-inbox/open?id=${encodeURIComponent(message.id)}">Open secure link</a></li>`,
+        )
+        .join("")
+    : "<li class=empty>No captured email yet. Create an account or request a password reset, then refresh.</li>";
+  return new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="10"><title>StayProof local inbox</title><style>body{margin:0;background:#f3f7f4;color:#183431;font:16px system-ui}.shell{max-width:760px;margin:auto;padding:32px 16px}header{display:flex;justify-content:space-between;align-items:center;gap:16px}h1{margin:4px 0}p,span,time{color:#58706b}ul{padding:0;display:grid;gap:12px}li{list-style:none;background:white;border:1px solid #d8e2dc;border-radius:14px;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:16px}li div{display:grid;gap:4px}a{background:#187b73;color:white;padding:11px 15px;border-radius:10px;text-decoration:none;font-weight:700}.empty{display:block}small{color:#187b73;font-weight:700}@media(max-width:560px){header,li{align-items:stretch;flex-direction:column}a{text-align:center}}</style></head><body><main class="shell"><header><div><small>LOCAL DEVELOPMENT ONLY</small><h1>StayProof inbox</h1><p>Captured locally. No message was sent over the internet.</p></div><a href="/">Back to StayProof</a></header><ul>${rows}</ul></main></body></html>`,
+    {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Robots-Tag": "noindex, nofollow",
+        "Content-Security-Policy":
+          "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      },
+    },
+  );
 }
 
 export default {
@@ -76,6 +113,14 @@ export default {
       const baseURL = new URL(env.BETTER_AUTH_URL);
       const loopback = ["localhost", "127.0.0.1"].includes(baseURL.hostname);
       const local = loopback && env.APP_ENV !== "production";
+      const configuredTtl = Number.parseInt(
+        env.AUTH_TOKEN_TTL_SECONDS ?? "",
+        10,
+      );
+      const tokenTtl =
+        local && configuredTtl >= 1 && configuredTtl <= 3600
+          ? configuredTtl
+          : 3600;
       if (
         baseURL.protocol !== "https:" &&
         !(local && baseURL.protocol === "http:")
@@ -121,6 +166,20 @@ export default {
             ),
         );
       };
+      const browserResetUrl = (generatedUrl: string) => {
+        const generated = new URL(generatedUrl);
+        const token = generated.pathname.split("/").filter(Boolean).at(-1);
+        if (!token) throw new Error("Password reset token is unavailable.");
+        const requested = generated.searchParams.get("callbackURL");
+        const target = requested
+          ? new URL(requested, baseURL)
+          : new URL(baseURL);
+        if (target.origin !== baseURL.origin)
+          throw new Error("Password reset callback origin is forbidden.");
+        target.searchParams.set("auth", "reset");
+        target.searchParams.set("token", token);
+        return target.toString();
+      };
       const auth = betterAuth({
         database: env.DB,
         baseURL: baseURL.origin,
@@ -130,15 +189,15 @@ export default {
           minPasswordLength: 12,
           requireEmailVerification: true,
           revokeSessionsOnPasswordReset: true,
-          resetPasswordTokenExpiresIn: 3600,
+          resetPasswordTokenExpiresIn: tokenTtl,
           sendResetPassword: async ({ user, url }) =>
-            sendEmail("password-reset", user.email, url),
+            sendEmail("password-reset", user.email, browserResetUrl(url)),
         },
         emailVerification: {
           sendOnSignUp: true,
           sendOnSignIn: true,
           autoSignInAfterVerification: false,
-          expiresIn: 3600,
+          expiresIn: tokenTtl,
           sendVerificationEmail: async ({ user, url }) =>
             sendEmail("verification", user.email, url),
         },
@@ -171,6 +230,34 @@ export default {
       });
       if (path.startsWith("/api/auth/")) {
         const authHeaders = authenticationHeaders(request, local);
+        if (path === "/api/auth/dev-inbox" && request.method === "GET") {
+          if (
+            !captureEnabled ||
+            new URL(request.url).hostname !== baseURL.hostname
+          )
+            return json({ error: "Not found." }, 404);
+          return localInbox();
+        }
+        if (path === "/api/auth/dev-inbox/open" && request.method === "GET") {
+          if (
+            !captureEnabled ||
+            new URL(request.url).hostname !== baseURL.hostname
+          )
+            return json({ error: "Not found." }, 404);
+          const message = findCapturedEmail(
+            new URL(request.url).searchParams.get("id") ?? "",
+          );
+          return message
+            ? new Response(null, {
+                status: 303,
+                headers: {
+                  Location: message.actionUrl,
+                  "Cache-Control": "no-store",
+                  "Referrer-Policy": "no-referrer",
+                },
+              })
+            : json({ error: "Email not found." }, 404);
+        }
         if (path === "/api/auth/test-email" && request.method === "GET") {
           if (
             !captureEnabled ||
@@ -271,6 +358,22 @@ export default {
                 "Registration could not be completed. Check your information or sign in.",
             },
             400,
+          );
+        }
+        if (path.endsWith("/sign-in/email") && response.status === 403) {
+          return json(
+            {
+              error:
+                "Verify your email before signing in. Open the local inbox or request a fresh verification email.",
+              code: "EMAIL_VERIFICATION_REQUIRED",
+            },
+            403,
+          );
+        }
+        if (path.endsWith("/sign-in/email") && response.status === 401) {
+          return json(
+            { error: "The email address or password is incorrect." },
+            401,
           );
         }
         const result = new Response(response.body, response);

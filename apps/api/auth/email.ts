@@ -6,19 +6,43 @@ export interface AuthEmail {
   actionUrl: string;
 }
 
+type CapturedAuthEmail = AuthEmail & { id: string; createdAt: string };
+
 export interface TransactionalEmailProvider {
   send(message: AuthEmail): Promise<void>;
 }
 
-const capturedEmails = new Map<string, AuthEmail[]>();
+const capturedEmails = new Map<string, CapturedAuthEmail[]>();
 
 export function captureEmailProvider(): TransactionalEmailProvider {
   return {
     async send(message) {
       const key = message.to.trim().toLowerCase();
-      capturedEmails.set(key, [...(capturedEmails.get(key) ?? []), message]);
+      capturedEmails.set(key, [
+        ...(capturedEmails.get(key) ?? []),
+        {
+          ...message,
+          id: crypto.randomUUID(),
+          createdAt: new Date().toISOString(),
+        },
+      ]);
     },
   };
+}
+
+export function listCapturedEmails() {
+  return [...capturedEmails.values()]
+    .flat()
+    .map(({ id, kind, to, createdAt }) => ({ id, kind, to, createdAt }))
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+}
+
+export function findCapturedEmail(id: string) {
+  for (const messages of capturedEmails.values()) {
+    const message = messages.find((candidate) => candidate.id === id);
+    if (message) return message;
+  }
+  return null;
 }
 
 export function takeCapturedEmail(email: string, kind: AuthEmailKind) {

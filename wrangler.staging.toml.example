@@ -1,0 +1,29 @@
+# Copy to ignored `wrangler.staging.toml` only after creating the real resources.
+# Never deploy this example: the hostname, sender and D1 ID must be real.
+name = "stayproof-staging"
+main = "apps/api/worker.ts"
+compatibility_date = "2026-11-14"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+run_worker_first = ["/api", "/api/*"]
+
+[vars]
+APP_ENV = "production"
+BETTER_AUTH_URL = "https://REPLACE_WITH_STAGING_HOSTNAME"
+AUTH_EMAIL_FROM = "StayProof <security@REPLACE_WITH_VERIFIED_DOMAIN>"
+TURNSTILE_SITE_KEY = "REPLACE_WITH_STAGING_SITE_KEY"
+TURNSTILE_HOSTNAME = "REPLACE_WITH_STAGING_HOSTNAME_ONLY"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "stayproof-staging-db"
+database_id = "REPLACE_WITH_ACTUAL_STAGING_D1_ID"
+migrations_dir = "migrations"
+
+# Encrypted bindings, set with `wrangler secret put --config wrangler.staging.toml`:
+# BETTER_AUTH_SECRET
+# RESEND_API_KEY
+# TURNSTILE_SECRET_KEY
+# Never configure AUTH_EMAIL_CAPTURE_KEY on a deployed environment.

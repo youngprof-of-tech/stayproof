@@ -4,20 +4,20 @@ StayProof is a shortlet accountability platform. Phase 3A adds an authenticated 
 
 ## Local development
 
-Use Node.js 22.12+ and npm. From the repository root:
+Use Node.js 22.12+ and npm. No Cloudflare login, email provider, domain, Turnstile account or manually copied secret is required. From the repository root:
 
 ```sh
 npm ci
-npm run db:migrate:local
-npm run build
-npm run dev:worker
+npm run dev:local
 ```
 
-Before starting Wrangler, copy `.dev.vars.example` to `.dev.vars`. Set `APP_ENV=development` and set `BETTER_AUTH_SECRET` to a fresh cryptographically random value of at least 32 characters. Use `http://127.0.0.1:8787` for `BETTER_AUTH_URL` and open that exact origin. Signup, resend and password recovery require `RESEND_API_KEY` and `AUTH_EMAIL_FROM`; the sender/domain must be verified in Resend. Turnstile is optional only on localhost outside production mode. Production requires `APP_ENV=production`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` and `TURNSTILE_HOSTNAME` and fails closed if they are absent. `AUTH_EMAIL_CAPTURE_KEY` is exclusively for isolated localhost automation and must never be configured in staging or production.
+The command validates local tooling, creates the ignored `.dev.vars` when needed, generates separate cryptographically secure authentication and inbox keys, applies pending local D1 migrations, builds the frontend and serves the app and API from one Worker at [http://127.0.0.1:5173](http://127.0.0.1:5173). Existing valid secrets and `.wrangler` database state are retained across restarts.
 
-Production authentication trusts only Cloudflare's edge-generated `CF-Connecting-IP` for per-client rate limiting. Do not expose the Worker through a path that bypasses Cloudflare or rewrites this header. Staging must confirm two public clients receive independent rate-limit buckets and direct `X-Forwarded-For` input is ignored.
+Registration and recovery messages are captured locally without internet delivery. After requesting one, use the **Open local email inbox** button or open [http://127.0.0.1:5173/api/auth/dev-inbox](http://127.0.0.1:5173/api/auth/dev-inbox). The inbox is available only for loopback development, lists no token or action URL, and opens the actual time-limited Better Auth link through a local redirect. It is disabled whenever `APP_ENV=production` and must never be configured on a deployed Worker.
 
-In another terminal run `npm run dev` for Vite with hot reload. Open http://localhost:5173 or use http://localhost:8787 to view the built bundle served by Wrangler. Request http://localhost:8787/api/health to check the actual local D1 database. Expect HTTP 200 and `{"status":"ok"}` after migrations. A missing migration or failed query gives HTTP 503. Both commands use Wrangler's default local state under `.wrangler/`. The health endpoint needs only the local DB binding. Authentication requires the two settings above. To use the Vite proxy for signed-in development, set BETTER_AUTH_URL to the exact Vite origin and restart Wrangler.
+For optional hot-reload work, `npm run dev:worker` still starts the Worker on 8787 and `npm run dev` starts Vite on 5173 with `/api` proxied to that Worker. The generated `BETTER_AUTH_URL` remains the exact browser origin `http://127.0.0.1:5173`; do not mix `localhost` with `127.0.0.1`.
+
+Production authentication trusts only Cloudflare's edge-generated `CF-Connecting-IP` for per-client rate limiting. Do not expose the Worker through a path that bypasses Cloudflare or rewrites this header.
 
 ## Validation
 
@@ -30,6 +30,9 @@ npm run test:phase2
 npm run test:phase2b # requires an isolated local Worker with the capture key
 npm run test:phase2b:production # requires the production-mode local test Worker
 npm run test:phase3a # requires an isolated local Worker; see Phase 3A report
+npm run test:phase3b
+npm run test:local-auth:ui
+npm run test:local-auth:expiry # isolated Worker with AUTH_TOKEN_TTL_SECONDS=1
 npm run build
 npm run build:worker
 ```
@@ -45,14 +48,17 @@ npm run build:worker
 
 ## Deployment
 
-Use an authorized Cloudflare account and create separate D1 databases for staging and production. Copy `wrangler.toml` to the ignored `wrangler.production.toml` at the repository root. Set the actual database name and ID and select a distinct Worker name for each environment. The checked-in ID is local only. Authenticate through Wrangler or inject `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` through the CI secret store.
+Staging and production require separate Workers, D1 databases, secrets and hostnames. Start from `wrangler.staging.toml.example`, but never deploy it with placeholders. Authenticate using the official `npx wrangler login` browser flow or a least-privilege CI API token; never share a Cloudflare password or API key in chat.
 
 ```sh
-npx wrangler d1 create stayproof-prod
+npx wrangler login
+npx wrangler d1 create stayproof-staging-db
+# Copy the returned real D1 ID into ignored wrangler.staging.toml.
 npm run build
-npx wrangler d1 migrations list stayproof-prod --remote --config wrangler.production.toml
-npx wrangler d1 migrations apply stayproof-prod --remote --config wrangler.production.toml
-npx wrangler deploy --config wrangler.production.toml
+npx wrangler d1 migrations list stayproof-staging-db --remote --config wrangler.staging.toml
+npx wrangler d1 migrations apply stayproof-staging-db --remote --config wrangler.staging.toml
+# Set BETTER_AUTH_SECRET, RESEND_API_KEY and TURNSTILE_SECRET_KEY with `wrangler secret put`.
+npx wrangler deploy --config wrangler.staging.toml
 ```
 
-Review and back up an existing target before applying migrations. Smoke-test the two product links and `/api/health` at the deployed URL. See [the roadmap](docs/ROADMAP.md) for feature sequencing.
+Use a verified Resend sending identity and a Turnstile widget restricted to the exact staging hostname before deployment. `APP_ENV=production` is required for staging security behavior. Never add `AUTH_EMAIL_CAPTURE_KEY` to staging. Production remains inactive until separately approved. See [the deployment report](docs/LOCAL_AND_CLOUDFLARE_DEPLOYMENT_REPORT.md).
