@@ -127,6 +127,8 @@ No live email acceptance can be claimed until a real recipient confirms receipt 
 
 ## CI/CD and pull-request position
 
+Pull request: [#11 — Local-first authentication and Cloudflare staging gate](https://github.com/youngprof-of-tech/stayproof/pull/11), targeting `security/auth-readiness-remediation`.
+
 The branch is based directly on the latest verified security remediation, which already contains the integrated authentication, product documentation, property hierarchy and inventory work. The dirty Phase 4A worktree was not modified or included. Existing stacked pull requests were not merged, closed or retargeted.
 
 The new GitHub Actions workflow performs read-only checkout plus format, lint, type, unit, frontend build and Worker dry-run checks. It has no Cloudflare credential, migration or deployment step. A future staging deployment must use an explicitly approved branch or manual trigger and a staging-only database; production automation remains absent.
