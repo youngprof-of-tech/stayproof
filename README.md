@@ -13,6 +13,10 @@ npm run dev:local
 
 The command validates local tooling, creates the ignored `.dev.vars` when needed, generates separate cryptographically secure authentication and inbox keys, applies pending local D1 migrations, builds the frontend and serves the app and API from one Worker at [http://127.0.0.1:5173](http://127.0.0.1:5173). Existing valid secrets and `.wrangler` database state are retained across restarts.
 
+`npm run dev:local` enables `LOCAL_AUTH_FAST_PATH=true` and its local-only D1 marker by default. A newly registered local test account is marked verified by the server, receives a normal Better Auth session and enters the dashboard immediately. This works only for the exact `http://127.0.0.1:5173` development runtime with local Worker bindings; invalid or deployed combinations fail closed.
+
+To exercise the complete verification and recovery flow locally, set `LOCAL_AUTH_FAST_PATH=false` in the ignored `.dev.vars` file and restart `npm run dev:local`. The local inbox continues to capture verification and reset messages without contacting Resend. See [Local authentication modes](docs/LOCAL_AUTHENTICATION.md).
+
 Registration and recovery messages are captured locally without internet delivery. After requesting one, use the **Open local email inbox** button or open [http://127.0.0.1:5173/api/auth/dev-inbox](http://127.0.0.1:5173/api/auth/dev-inbox). The inbox is available only for loopback development, lists no token or action URL, and opens the actual time-limited Better Auth link through a local redirect. It is disabled whenever `APP_ENV=production` and must never be configured on a deployed Worker.
 
 For optional hot-reload work, `npm run dev:worker` still starts the Worker on 8787 and `npm run dev` starts Vite on 5173 with `/api` proxied to that Worker. The generated `BETTER_AUTH_URL` remains the exact browser origin `http://127.0.0.1:5173`; do not mix `localhost` with `127.0.0.1`.

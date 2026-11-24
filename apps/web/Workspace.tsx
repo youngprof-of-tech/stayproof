@@ -132,13 +132,14 @@ export function Workspace() {
   ) {
     const session = await api<{ user: User } | null>("auth/get-session");
     setUser(session?.user ?? null);
-    if (!session) return;
+    if (!session) return null;
     const businesses = await api<Membership[]>("organizations");
     setMemberships(businesses);
     const id =
       businesses.find((item) => item.id === preferred)?.id ?? businesses[0]?.id;
     if (id) await choose(id);
     else setCreating(true);
+    return session;
   }
   useEffect(() => {
     fetch("/api/auth/security-config")
@@ -341,8 +342,11 @@ export function Workspace() {
                       },
                     );
                     if (register) {
-                      setPendingEmail(values.email);
-                      setAuthView("check-email");
+                      const session = await refresh();
+                      if (!session) {
+                        setPendingEmail(values.email);
+                        setAuthView("check-email");
+                      }
                     } else await refresh();
                   }
                 })

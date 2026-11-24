@@ -7,6 +7,7 @@ import {
   takeCapturedEmail,
 } from "./auth/email";
 import { verifyTurnstile } from "./auth/turnstile";
+import { localAuthenticationMode } from "./auth/local-mode";
 import {
   authenticationHeaders,
   authenticationIpHeader,
@@ -58,6 +59,8 @@ interface Env {
   TURNSTILE_HOSTNAME?: string;
   AUTH_EMAIL_CAPTURE_KEY?: string;
   AUTH_TOKEN_TTL_SECONDS?: string;
+  LOCAL_AUTH_FAST_PATH?: string;
+  LOCAL_D1_ISOLATED?: string;
 }
 
 function json(body: unknown, status = 200) {
@@ -121,8 +124,19 @@ export default {
     }
     try {
       const baseURL = new URL(env.BETTER_AUTH_URL);
-      const loopback = ["localhost", "127.0.0.1"].includes(baseURL.hostname);
-      const local = loopback && env.APP_ENV !== "production";
+      const requestUrl = new URL(request.url);
+      const authenticationMode = localAuthenticationMode({
+        appEnv: env.APP_ENV,
+        configuredOrigin: baseURL.origin,
+        requestOrigin: requestUrl.origin,
+        fastPathSetting: env.LOCAL_AUTH_FAST_PATH,
+        isolatedDatabaseSetting: env.LOCAL_D1_ISOLATED,
+      });
+      if (authenticationMode === "invalid")
+        return json({ error: "Authentication configuration is invalid." }, 503);
+      const local = authenticationMode.startsWith("local-");
+      const fastPath = authenticationMode === "local-fast-path";
+      const loopback = local;
       const configuredTtl = Number.parseInt(
         env.AUTH_TOKEN_TTL_SECONDS ?? "",
         10,
@@ -197,14 +211,14 @@ export default {
         emailAndPassword: {
           enabled: true,
           minPasswordLength: 12,
-          requireEmailVerification: true,
+          requireEmailVerification: !fastPath,
           revokeSessionsOnPasswordReset: true,
           resetPasswordTokenExpiresIn: tokenTtl,
           sendResetPassword: async ({ user, url }) =>
             sendEmail("password-reset", user.email, browserResetUrl(url)),
         },
         emailVerification: {
-          sendOnSignUp: true,
+          sendOnSignUp: !fastPath,
           sendOnSignIn: true,
           autoSignInAfterVerification: false,
           expiresIn: tokenTtl,
@@ -231,8 +245,16 @@ export default {
         databaseHooks: {
           user: {
             create: {
+              before: async (user) => ({
+                data: fastPath ? { ...user, emailVerified: true } : user,
+              }),
               after: async (user) => {
-                await audit(user.id, "account.created");
+                await audit(
+                  user.id,
+                  fastPath
+                    ? "account.created.local-fast-path"
+                    : "account.created",
+                );
               },
             },
           },
@@ -305,7 +327,11 @@ export default {
           "/api/auth/send-verification-email",
           "/api/auth/request-password-reset",
         ]);
-        if (deliveryRoutes.has(path) && !emailProvider) {
+        if (
+          deliveryRoutes.has(path) &&
+          !emailProvider &&
+          !(fastPath && path === "/api/auth/sign-up/email")
+        ) {
           return json({ error: "Email delivery is not configured." }, 503);
         }
         let authRequest: Request = request;
