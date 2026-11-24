@@ -35,6 +35,8 @@ The one-process default avoids Windows orphan processes and localhost/127.0.0.1 
 
 ## Local inbox and security boundary
 
+Normal local development now defaults to `LOCAL_AUTH_FAST_PATH=true`: registration creates an email-verified local test user and a normal Better Auth session, then the frontend confirms that session before entering organization onboarding. Setting the flag to `false` restores the complete inbox verification journey. The fast path additionally requires `APP_ENV=development`, the bootstrap-only `LOCAL_D1_ISOLATED=true` marker and the exact `http://127.0.0.1:5173` configured and request origins. Any requested fast path outside those conditions fails closed with HTTP 503.
+
 The existing in-memory capture provider remains the delivery adapter. A new local inbox is available at:
 
 `http://127.0.0.1:5173/api/auth/dev-inbox`

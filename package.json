@@ -25,6 +25,8 @@
     "test:phase2b:production": "node --test tests/phase2b-production.smoke.mjs",
     "test:ui": "node tests/ui.qa.mjs",
     "test:local-auth:ui": "node tests/local-auth.ui.mjs",
+    "test:local-auth-fast-path": "node --test tests/local-auth-fast-path.smoke.mjs",
+    "test:local-auth-fast-path:ui": "node tests/local-auth-fast-path.ui.mjs",
     "test:local-auth:expiry": "node tests/local-auth-expiry.smoke.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

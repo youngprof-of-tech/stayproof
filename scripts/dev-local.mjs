@@ -62,6 +62,16 @@ ensure(
   () => randomBytes(48).toString("base64url"),
 );
 ensure(
+  "LOCAL_AUTH_FAST_PATH",
+  (value) => value === "true" || value === "false",
+  () => "true",
+);
+ensure(
+  "LOCAL_D1_ISOLATED",
+  (value) => value === "true",
+  () => "true",
+);
+ensure(
   "AUTH_EMAIL_CAPTURE_KEY",
   (value) => value.length >= 32,
   () => randomBytes(32).toString("base64url"),
@@ -77,6 +87,8 @@ if (changed) {
     "APP_ENV",
     "BETTER_AUTH_URL",
     "BETTER_AUTH_SECRET",
+    "LOCAL_AUTH_FAST_PATH",
+    "LOCAL_D1_ISOLATED",
     "AUTH_EMAIL_CAPTURE_KEY",
     "TURNSTILE_HOSTNAME",
   ];
@@ -131,6 +143,11 @@ const build = spawnSync(process.execPath, [npmCli, "run", "build"], {
 if (build.status !== 0) fail("frontend asset build failed.");
 
 console.log(`\nStarting StayProof at ${browserOrigin}`);
+console.log(
+  variables.get("LOCAL_AUTH_FAST_PATH") === "true"
+    ? "Local authentication fast path: enabled (new accounts enter the dashboard immediately)."
+    : `Local authentication fast path: disabled (verify through ${browserOrigin}/api/auth/dev-inbox).`,
+);
 console.log(`Local email inbox: ${browserOrigin}/api/auth/dev-inbox`);
 console.log(
   "The single local Worker serves both the app and API. Secrets were not printed.\n",
