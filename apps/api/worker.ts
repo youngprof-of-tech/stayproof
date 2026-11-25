@@ -20,7 +20,14 @@ import { d1Inventory } from "./adapters/inventory";
 import { d1Cleaning } from "./adapters/cleaning";
 import { d1Evidence } from "./adapters/evidence";
 import { d1Stays } from "./adapters/stays";
-import { stayCreateInput, stayTransitionInput, observationInput, discrepancyInput, investigationInput, investigationNoteInput } from "./stays";
+import {
+  stayCreateInput,
+  stayTransitionInput,
+  observationInput,
+  discrepancyInput,
+  investigationInput,
+  investigationNoteInput,
+} from "./stays";
 import { r2PrivateStorage } from "./adapters/r2-storage";
 import { handleApi } from "./http";
 import { authorizeOrganization, businessInput } from "./organizations";
@@ -453,64 +460,156 @@ export default {
         );
       }
       // Phase 4C: only authorized owner/admin/manager identities can manage stays.
-      const stayMatch=path.match(/^\/api\/organizations\/([^/]+)\/stays(?:\/([^/]+))?(?:\/(transition|observations|discrepancies))?(?:\/([^/]+))?(?:\/(transition|notes))?$/);
-      if(stayMatch) {
-        const organizationId=decodeURIComponent(stayMatch[1]);
-        const stayId=stayMatch[2] ? decodeURIComponent(stayMatch[2]) : undefined;
-        const resource=stayMatch[3], discrepancyId=stayMatch[4],action=stayMatch[5];
-        const service=d1Stays(env.DB);
-        const access=await service.access(session.user.id,organizationId);
-        if(!access) return json({error:"Stay workspace not found."},404);
-        if(request.method==="GET" && !stayId) return json(await service.list(access));
-        if(request.method==="POST" && !stayId) {
-          const parsed=stayCreateInput.safeParse(await request.json().catch(()=>null));
-          const key=request.headers.get("Idempotency-Key");
-          if(!parsed.success || !key || key.length>100) return json({error:"Check stay details and retry."},400);
-          const value=await service.create(access,parsed.data,key);
-          return "error" in value ? json({error:value.error==="overlap"?"The apartment has an overlapping stay.":"Stay cannot be created."},value.error==="overlap"?409:404) : json(value,value.replayed?200:201);
+      const stayMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/stays(?:\/([^/]+))?(?:\/(transition|observations|discrepancies))?(?:\/([^/]+))?(?:\/(transition|notes))?$/,
+      );
+      if (stayMatch) {
+        const organizationId = decodeURIComponent(stayMatch[1]);
+        const stayId = stayMatch[2]
+          ? decodeURIComponent(stayMatch[2])
+          : undefined;
+        const resource = stayMatch[3],
+          discrepancyId = stayMatch[4],
+          action = stayMatch[5];
+        const service = d1Stays(env.DB);
+        const access = await service.access(session.user.id, organizationId);
+        if (!access) return json({ error: "Stay workspace not found." }, 404);
+        if (request.method === "GET" && !stayId)
+          return json(await service.list(access));
+        if (request.method === "POST" && !stayId) {
+          const parsed = stayCreateInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          const key = request.headers.get("Idempotency-Key");
+          if (!parsed.success || !key || key.length > 100)
+            return json({ error: "Check stay details and retry." }, 400);
+          const value = await service.create(access, parsed.data, key);
+          return "error" in value
+            ? json(
+                {
+                  error:
+                    value.error === "overlap"
+                      ? "The apartment has an overlapping stay."
+                      : "Stay cannot be created.",
+                },
+                value.error === "overlap" ? 409 : 404,
+              )
+            : json(value, value.replayed ? 200 : 201);
         }
-        if(!stayId) return json({error:"Not found."},404);
-        if(request.method==="GET" && !resource) {
-          const value=await service.detail(access,stayId);
-          return value?json(value):json({error:"Stay not found."},404);
+        if (!stayId) return json({ error: "Not found." }, 404);
+        if (request.method === "GET" && !resource) {
+          const value = await service.detail(access, stayId);
+          return value ? json(value) : json({ error: "Stay not found." }, 404);
         }
-        if(request.method==="POST" && resource==="transition" && !discrepancyId) {
-          const parsed=stayTransitionInput.safeParse(await request.json().catch(()=>null));
-          if(!parsed.success) return json({error:"Invalid transition."},400);
-          const value=await service.transition(access,stayId,parsed.data);
-          return "error" in value?json({error:"Stay changed or transition not allowed."},409):json(value);
+        if (
+          request.method === "POST" &&
+          resource === "transition" &&
+          !discrepancyId
+        ) {
+          const parsed = stayTransitionInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!parsed.success)
+            return json({ error: "Invalid transition." }, 400);
+          const value = await service.transition(access, stayId, parsed.data);
+          return "error" in value
+            ? json({ error: "Stay changed or transition not allowed." }, 409)
+            : json(value);
         }
-        if(request.method==="POST" && resource==="observations" && !discrepancyId) {
-          const parsed=observationInput.safeParse(await request.json().catch(()=>null));
-          if(!parsed.success) return json({error:"Invalid condition observation."},400);
-          const value=await service.observe(access,stayId,parsed.data);
-          return "error" in value?json({error:"Observation cannot be recorded in this stay or inventory scope."},409):json(value,201);
+        if (
+          request.method === "POST" &&
+          resource === "observations" &&
+          !discrepancyId
+        ) {
+          const parsed = observationInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!parsed.success)
+            return json({ error: "Invalid condition observation." }, 400);
+          const value = await service.observe(access, stayId, parsed.data);
+          return "error" in value
+            ? json(
+                {
+                  error:
+                    "Observation cannot be recorded in this stay or inventory scope.",
+                },
+                409,
+              )
+            : json(value, 201);
         }
-        if(resource==="discrepancies") {
-          if(!discrepancyId && request.method==="POST") {
-            const parsed=discrepancyInput.safeParse(await request.json().catch(()=>null));
-            if(!parsed.success) return json({error:"Invalid discrepancy."},400);
-            const value=await service.openDiscrepancy(access,stayId,parsed.data);
-            return "error" in value?json({error:"Discrepancy could not be linked."},409):json(value,201);
+        if (resource === "discrepancies") {
+          if (!discrepancyId && request.method === "POST") {
+            const parsed = discrepancyInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            if (!parsed.success)
+              return json({ error: "Invalid discrepancy." }, 400);
+            const value = await service.openDiscrepancy(
+              access,
+              stayId,
+              parsed.data,
+            );
+            return "error" in value
+              ? json({ error: "Discrepancy could not be linked." }, 409)
+              : json(value, 201);
           }
-          if(discrepancyId && request.method==="GET" && !action) {
-            const value=await service.discrepancy(access,stayId,discrepancyId);
-            return value?json(value):json({error:"Discrepancy not found."},404);
+          if (discrepancyId && request.method === "GET" && !action) {
+            const value = await service.discrepancy(
+              access,
+              stayId,
+              discrepancyId,
+            );
+            return value
+              ? json(value)
+              : json({ error: "Discrepancy not found." }, 404);
           }
-          if(discrepancyId && action==="transition" && request.method==="POST") {
-            const parsed=investigationInput.safeParse(await request.json().catch(()=>null));
-            if(!parsed.success) return json({error:"Invalid investigation change."},400);
-            const value=await service.investigate(access,stayId,discrepancyId,parsed.data);
-            return "error" in value?json({error:"Investigation changed or transition not permitted."},409):json(value);
+          if (
+            discrepancyId &&
+            action === "transition" &&
+            request.method === "POST"
+          ) {
+            const parsed = investigationInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            if (!parsed.success)
+              return json({ error: "Invalid investigation change." }, 400);
+            const value = await service.investigate(
+              access,
+              stayId,
+              discrepancyId,
+              parsed.data,
+            );
+            return "error" in value
+              ? json(
+                  {
+                    error: "Investigation changed or transition not permitted.",
+                  },
+                  409,
+                )
+              : json(value);
           }
-          if(discrepancyId && action==="notes" && request.method==="POST") {
-            const parsed=investigationNoteInput.safeParse(await request.json().catch(()=>null));
-            if(!parsed.success) return json({error:"Enter an investigation note."},400);
-            const value=await service.addNote(access,stayId,discrepancyId,parsed.data.note);
-            return value?json(value):json({error:"Discrepancy not found."},404);
+          if (
+            discrepancyId &&
+            action === "notes" &&
+            request.method === "POST"
+          ) {
+            const parsed = investigationNoteInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            if (!parsed.success)
+              return json({ error: "Enter an investigation note." }, 400);
+            const value = await service.addNote(
+              access,
+              stayId,
+              discrepancyId,
+              parsed.data.note,
+            );
+            return value
+              ? json(value)
+              : json({ error: "Discrepancy not found." }, 404);
           }
         }
-        return json({error:"Method not allowed."},405);
+        return json({ error: "Method not allowed." }, 405);
       }
       const evidenceMatch = path.match(
         /^\/api\/organizations\/([^/]+)\/cleaning-jobs\/([^/]+)\/evidence(?:\/([^/]+)\/(thumbnail|display|original))?$/,

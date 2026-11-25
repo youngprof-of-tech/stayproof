@@ -4,17 +4,20 @@ Branch: `phase-4c/guest-condition-investigation` (based on verified Phase 4B hea
 PR: #15 (draft; must not be merged or deployed).
 
 ## Currently committed
+
 - Additive D1 migration `0009_guest_stay_condition.sql` for lightweight stays, actor-attributed events, arrival/checkout observations, discrepancies, investigation events and idempotency.
 - Manager-scoped D1 service and authenticated API routes for creation, listing, stay transitions, observations and investigation decisions.
 - Initial manager-facing Stays & Issues interface and smoke-test scaffold.
 - No changes to existing Phase 4A cleaning or Phase 4B R2 evidence storage.
 
 ## Verified status
+
 - Earlier Phase 4B CI passed before this branch.
 - Phase 4C GitHub Actions validation is **failing at `format:check`** as of this draft. Subsequent lint, type, unit and build steps have not yet executed on this branch.
 - No Phase 4C runtime/browser test has been verified. No staging or production deployment was performed.
 
 ## Mandatory unfinished work
+
 1. Run Prettier on changed files, fix formatting CI; then run TypeScript, lint, unit, migration and build checks and correct all failures.
 2. Execute `npm run test:phase4c` against an isolated Worker with all D1 migrations `0001–0009`.
 3. Validate isolated-existing and upgraded D1 databases, including foreign-key integrity and rollback/restore rehearsal.

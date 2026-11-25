@@ -512,15 +512,19 @@ export function Workspace() {
                   </button>
                 </>
               )}
-              {active?.role !== "cleaner" && <button
-                className={stays ? "active" : ""}
-                onClick={() => {
-                  setStays(true);
-                  setCleaning(false);
-                  setProperties(false);
-                  setInventory(false);
-                }}
-              ><CalendarDays size={18} /> Stays & Issues</button>}
+              {active?.role !== "cleaner" && (
+                <button
+                  className={stays ? "active" : ""}
+                  onClick={() => {
+                    setStays(true);
+                    setCleaning(false);
+                    setProperties(false);
+                    setInventory(false);
+                  }}
+                >
+                  <CalendarDays size={18} /> Stays & Issues
+                </button>
+              )}
               <button
                 className={cleaning ? "active" : ""}
                 onClick={() => {
