@@ -461,7 +461,7 @@ export default {
       }
       // Phase 4C: only authorized owner/admin/manager identities can manage stays.
       const stayMatch = path.match(
-        /^\/api\/organizations\/([^/]+)\/stays(?:\/([^/]+))?(?:\/(transition|observations|discrepancies))?(?:\/([^/]+))?(?:\/(transition|notes))?$/,
+        /^\/api\/organizations\/([^/]+)\/stays(?:\/([^/]+))?(?:\/(transition|observations|inventory|discrepancies))?(?:\/([^/]+))?(?:\/(transition|notes))?$/,
       );
       if (stayMatch) {
         const organizationId = decodeURIComponent(stayMatch[1]);
@@ -500,6 +500,10 @@ export default {
         if (request.method === "GET" && !resource) {
           const value = await service.detail(access, stayId);
           return value ? json(value) : json({ error: "Stay not found." }, 404);
+        }
+        if (request.method === "GET" && resource === "inventory" && !discrepancyId) {
+          const value = await service.inventory(access,stayId);
+          return value ? json(value) : json({ error: "Stay not found." },404);
         }
         if (
           request.method === "POST" &&
