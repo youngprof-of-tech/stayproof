@@ -43,6 +43,8 @@ export const observationInput = z.strictObject({
 
 export const discrepancyInput = z.strictObject({
   observationId: id.optional(),
+  earlierObservationId: id.optional(),
+  laterObservationId: id.optional(),
   inventoryId: id.optional(),
   kind: z.enum([
     "missing_asset",
@@ -75,8 +77,22 @@ export const investigationInput = z.strictObject({
 });
 
 export const investigationNoteInput = z.strictObject({ note });
+export const inspectionStartInput = z.strictObject({
+  phase: z.enum(["pre_checkin", "post_checkout"]),
+});
+export const inspectionObservationInput = z.strictObject({
+  inspectionItemId: id,
+  condition: z.enum(["good", "damaged", "faulty", "missing", "not_checked"]),
+  notes: z.string().trim().max(2000).optional(),
+  version: z.number().int().positive(),
+});
+export const inspectionSubmitInput = z.strictObject({
+  version: z.number().int().positive(),
+});
 export type StayCreate = z.infer<typeof stayCreateInput>;
 export type StayTransition = z.infer<typeof stayTransitionInput>;
 export type ObservationCreate = z.infer<typeof observationInput>;
 export type DiscrepancyCreate = z.infer<typeof discrepancyInput>;
 export type InvestigationChange = z.infer<typeof investigationInput>;
+export type InspectionStart = z.infer<typeof inspectionStartInput>;
+export type InspectionObservation = z.infer<typeof inspectionObservationInput>;

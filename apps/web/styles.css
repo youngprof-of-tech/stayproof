@@ -2379,3 +2379,42 @@ body:has(.dashboard-shell) .workspace-card:has(.properties-panel) {
 .dashboard-shell .property-topbar {
   display: none;
 }
+.inspection-item-list,
+.comparison-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.inspection-item-card,
+.comparison-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line, #d7e2dd);
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.inspection-item-card small,
+.comparison-card small {
+  display: block;
+  color: var(--muted, #52645f);
+}
+
+.comparison-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.comparison-columns > div {
+  padding: 0.85rem;
+  border-radius: 0.8rem;
+  background: #f4f8f5;
+}
+
+@media (max-width: 640px) {
+  .comparison-columns {
+    grid-template-columns: 1fr;
+  }
+}

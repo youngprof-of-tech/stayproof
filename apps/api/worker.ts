@@ -19,6 +19,7 @@ import { d1Portfolio } from "./adapters/portfolio";
 import { d1Inventory } from "./adapters/inventory";
 import { d1Cleaning } from "./adapters/cleaning";
 import { d1Evidence } from "./adapters/evidence";
+import { d1InspectionEvidence } from "./adapters/inspection-evidence";
 import { d1Stays } from "./adapters/stays";
 import {
   stayCreateInput,
@@ -27,6 +28,9 @@ import {
   discrepancyInput,
   investigationInput,
   investigationNoteInput,
+  inspectionStartInput,
+  inspectionObservationInput,
+  inspectionSubmitInput,
 } from "./stays";
 import { r2PrivateStorage } from "./adapters/r2-storage";
 import { handleApi } from "./http";
@@ -460,6 +464,169 @@ export default {
         );
       }
       // Phase 4C: only authorized owner/admin/manager identities can manage stays.
+      const inspectionMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/stays\/([^/]+)\/(inspections|comparison)(?:\/([^/]+))?(?:\/(observations|submit|evidence))?(?:\/([^/]+))?(?:\/(thumbnail|display|original))?$/,
+      );
+      if (inspectionMatch) {
+        const organizationId = decodeURIComponent(inspectionMatch[1]);
+        const stayId = decodeURIComponent(inspectionMatch[2]);
+        const root = inspectionMatch[3];
+        const inspectionId = inspectionMatch[4]
+          ? decodeURIComponent(inspectionMatch[4])
+          : undefined;
+        const action = inspectionMatch[5];
+        const evidenceId = inspectionMatch[6]
+          ? decodeURIComponent(inspectionMatch[6])
+          : undefined;
+        const variant = inspectionMatch[7] as
+          "thumbnail" | "display" | "original" | undefined;
+        const service = d1Stays(env.DB);
+        const access = await service.access(session.user.id, organizationId);
+        if (!access)
+          return json({ error: "Inspection workspace not found." }, 404);
+        if (root === "comparison" && request.method === "GET") {
+          const value = await service.comparison(access, stayId);
+          return value ? json(value) : json({ error: "Stay not found." }, 404);
+        }
+        if (root !== "inspections")
+          return json({ error: "Method not allowed." }, 405);
+        if (!inspectionId && request.method === "POST") {
+          const parsed = inspectionStartInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          const key = request.headers.get("Idempotency-Key");
+          if (!parsed.success || !key || key.length > 100)
+            return json({ error: "Inspection request is invalid." }, 400);
+          const value = await service.startInspection(
+            access,
+            stayId,
+            parsed.data.phase,
+            key,
+          );
+          return "error" in value
+            ? json(
+                { error: "Inspection cannot start in this stay state." },
+                409,
+              )
+            : json(value, value.replayed ? 200 : 201);
+        }
+        if (!inspectionId) return json({ error: "Inspection not found." }, 404);
+        if (!action && request.method === "GET") {
+          const value = await service.inspection(access, stayId, inspectionId);
+          return value
+            ? json(value)
+            : json({ error: "Inspection not found." }, 404);
+        }
+        if (action === "observations" && request.method === "POST") {
+          const parsed = inspectionObservationInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          const key = request.headers.get("Idempotency-Key");
+          if (!parsed.success || !key || key.length > 100)
+            return json({ error: "Observation is invalid." }, 400);
+          const value = await service.observeInspection(
+            access,
+            stayId,
+            inspectionId,
+            parsed.data,
+            key,
+          );
+          return "error" in value
+            ? json({ error: "Observation changed or is out of scope." }, 409)
+            : json(value, value.replayed ? 200 : 201);
+        }
+        if (action === "submit" && request.method === "POST") {
+          const parsed = inspectionSubmitInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          const key = request.headers.get("Idempotency-Key");
+          if (!parsed.success || !key || key.length > 100)
+            return json({ error: "Submission is invalid." }, 400);
+          const value = await service.submitInspection(
+            access,
+            stayId,
+            inspectionId,
+            parsed.data.version,
+            key,
+          );
+          return "error" in value
+            ? json(
+                {
+                  error:
+                    value.error === "incomplete"
+                      ? "Record a condition for every inventory item before submitting."
+                      : "Inspection changed or cannot be submitted.",
+                },
+                409,
+              )
+            : json(value);
+        }
+        if (action === "evidence") {
+          const evidence = d1InspectionEvidence(
+            env.DB,
+            r2PrivateStorage(env.EVIDENCE_BUCKET),
+          );
+          if (request.method === "POST" && !evidenceId) {
+            const key = request.headers.get("Idempotency-Key");
+            const form = await request.formData().catch(() => null);
+            const original = form?.get("original");
+            const thumbnail = form?.get("thumbnail");
+            const display = form?.get("display");
+            const observationId = String(form?.get("observationId") || "");
+            if (
+              !key ||
+              key.length > 100 ||
+              !form ||
+              !observationId ||
+              !(original instanceof File) ||
+              !(thumbnail instanceof File) ||
+              !(display instanceof File)
+            )
+              return json({ error: "Choose a valid image and retry." }, 400);
+            const value = await evidence.upload(
+              access,
+              stayId,
+              inspectionId,
+              {
+                observationId,
+                deviceCapturedAt:
+                  String(form.get("deviceCapturedAt") || "") || undefined,
+                captureOffset:
+                  String(form.get("captureOffset") || "") || undefined,
+                original,
+                thumbnail,
+                display,
+              },
+              key,
+            );
+            return "error" in value
+              ? json(
+                  { error: "Photo could not be validated or attached." },
+                  400,
+                )
+              : json(value, value.replayed ? 200 : 201);
+          }
+          if (request.method === "GET" && evidenceId && variant) {
+            const object = await evidence.deliver(
+              access,
+              stayId,
+              inspectionId,
+              evidenceId,
+              variant,
+            );
+            return object
+              ? new Response(object.body, {
+                  headers: {
+                    "Content-Type": object.contentType,
+                    "Cache-Control": "private, no-store",
+                    "X-Content-Type-Options": "nosniff",
+                  },
+                })
+              : json({ error: "Evidence not found." }, 404);
+          }
+        }
+        return json({ error: "Method not allowed." }, 405);
+      }
       const stayMatch = path.match(
         /^\/api\/organizations\/([^/]+)\/stays(?:\/([^/]+))?(?:\/(transition|observations|inventory|discrepancies))?(?:\/([^/]+))?(?:\/(transition|notes))?$/,
       );

@@ -32,7 +32,8 @@
     "test:local-auth:expiry": "node tests/local-auth-expiry.smoke.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:phase4c": "node --test tests/phase4c.smoke.mjs"
+    "test:phase4c": "node --test tests/phase4c.smoke.mjs",
+    "test:phase4c:ui": "node tests/phase4c.ui.mjs"
   },
   "dependencies": {
     "better-auth": "1.7.25",

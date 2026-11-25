@@ -4,10 +4,13 @@ import {
   ArrowLeft,
   CalendarDays,
   ClipboardCheck,
+  Camera,
+  GitCompare,
   Plus,
   ShieldCheck,
 } from "lucide-react";
 import type { Membership } from "../api/organizations";
+import { imageVariant } from "./Cleaning";
 
 type Stay = {
   id: string;
@@ -21,6 +24,8 @@ type Stay = {
   expected_checkout_at?: string;
   baseline_job_id?: string | null;
   baselineJobId?: string | null;
+  pre_checkin_inspection_id?: string | null;
+  post_checkout_inspection_id?: string | null;
   observations?: Observation[];
   discrepancies?: Discrepancy[];
   events?: Event[];
@@ -60,6 +65,40 @@ type Event = {
 };
 type Location = { id: string; name: string };
 type Unit = { id: string; name: string };
+type InspectionItem = {
+  id: string;
+  inventoryId: string;
+  name: string;
+  kind: string;
+  category?: string | null;
+  placement?: string | null;
+  inventoryStatus: string;
+  observationId?: string | null;
+  condition?: string | null;
+  notes?: string | null;
+  serverRecordedAt?: string | null;
+  inspectorName?: string | null;
+};
+type InspectionEvidence = {
+  id: string;
+  observationId: string;
+  inventoryId: string;
+  serverReceivedAt: string;
+  deviceCapturedAt?: string | null;
+  uploaderName: string;
+};
+type Inspection = {
+  id: string;
+  phase: "pre_checkin" | "post_checkout";
+  status: "draft" | "submitted";
+  version: number;
+  inspectorName: string;
+  started_at: string;
+  submitted_at?: string | null;
+  items: InspectionItem[];
+  evidence: InspectionEvidence[];
+};
+type Comparison = { before: Inspection | null; after: Inspection | null };
 
 async function call<T>(
   org: string,
@@ -131,6 +170,9 @@ export function Stays({ organization }: { organization: Membership }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [inspection, setInspection] = useState<Inspection | null>(null);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [comparisonFilter, setComparisonFilter] = useState("all");
   const isManager = organization.role !== "cleaner";
   async function load() {
     const [items, places] = await Promise.all([
@@ -150,6 +192,84 @@ export function Stays({ organization }: { organization: Membership }) {
     ]);
     setSelected(detail);
     setInventoryItems(items);
+    setInspection(null);
+    setComparison(null);
+  }
+  async function openInspection(stayId: string, inspectionId: string) {
+    setInspection(
+      await call<Inspection>(
+        organization.id,
+        `stays/${stayId}/inspections/${inspectionId}`,
+      ),
+    );
+  }
+  async function startInspection(phase: Inspection["phase"]) {
+    if (!selected) return;
+    const created = await call<{ id: string }>(
+      organization.id,
+      `stays/${selected.id}/inspections`,
+      {
+        method: "POST",
+        key: crypto.randomUUID(),
+        data: { phase },
+      },
+    );
+    await openInspection(selected.id, created.id);
+  }
+  async function saveInspectionItem(
+    item: InspectionItem,
+    condition: string,
+    notes: string,
+  ) {
+    if (!selected || !inspection) return;
+    await call(
+      organization.id,
+      `stays/${selected.id}/inspections/${inspection.id}/observations`,
+      {
+        method: "POST",
+        key: crypto.randomUUID(),
+        data: {
+          inspectionItemId: item.id,
+          condition,
+          notes: notes || undefined,
+          version: inspection.version,
+        },
+      },
+    );
+    await openInspection(selected.id, inspection.id);
+  }
+  async function uploadInspectionPhoto(item: InspectionItem, file: File) {
+    if (!selected || !inspection || !item.observationId) return;
+    const [thumbnail, display] = await Promise.all([
+      imageVariant(file, 320, true),
+      imageVariant(file, 1600, false),
+    ]);
+    const form = new FormData();
+    form.append("original", file);
+    form.append("thumbnail", thumbnail);
+    form.append("display", display);
+    form.append("observationId", item.observationId);
+    if (file.lastModified)
+      form.append(
+        "deviceCapturedAt",
+        new Date(file.lastModified).toISOString(),
+      );
+    form.append("captureOffset", String(-new Date().getTimezoneOffset()));
+    const response = await fetch(
+      `/api/organizations/${encodeURIComponent(organization.id)}/stays/${selected.id}/inspections/${inspection.id}/evidence`,
+      {
+        method: "POST",
+        headers: { "Idempotency-Key": crypto.randomUUID() },
+        body: form,
+      },
+    );
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      throw new Error(body.error ?? "Photo upload failed.");
+    }
+    await openInspection(selected.id, inspection.id);
   }
   useEffect(() => {
     void load().catch((e: Error) => setError(e.message));
@@ -336,6 +456,357 @@ export function Stays({ organization }: { organization: Membership }) {
                 </button>
               ))}
             </div>
+          )}
+          <section className="workspace-summary inspection-workspace">
+            <h4>Manager inspections</h4>
+            <p>
+              Record every registered item before check-in and again after
+              checkout. Photos document appearance; they do not determine
+              responsibility.
+            </p>
+            <div className="cleaning-actions">
+              {selected.status === "scheduled" && (
+                <button
+                  className="button primary-button"
+                  disabled={busy}
+                  onClick={() => void act(() => startInspection("pre_checkin"))}
+                >
+                  <ClipboardCheck size={17} /> Start pre-check-in inspection
+                </button>
+              )}
+              {selected.pre_checkin_inspection_id && (
+                <button
+                  className="button secondary-button"
+                  onClick={() =>
+                    void act(() =>
+                      openInspection(
+                        selected.id,
+                        selected.pre_checkin_inspection_id!,
+                      ),
+                    )
+                  }
+                >
+                  Open pre-check-in inspection
+                </button>
+              )}
+              {selected.status === "checked_out" && (
+                <button
+                  className="button primary-button"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(() => startInspection("post_checkout"))
+                  }
+                >
+                  <ClipboardCheck size={17} /> Start post-checkout inspection
+                </button>
+              )}
+              {selected.post_checkout_inspection_id && (
+                <button
+                  className="button secondary-button"
+                  onClick={() =>
+                    void act(() =>
+                      openInspection(
+                        selected.id,
+                        selected.post_checkout_inspection_id!,
+                      ),
+                    )
+                  }
+                >
+                  Open post-checkout inspection
+                </button>
+              )}
+              {(selected.pre_checkin_inspection_id ||
+                selected.post_checkout_inspection_id) && (
+                <button
+                  className="button secondary-button"
+                  onClick={() =>
+                    void act(async () => {
+                      setComparison(
+                        await call<Comparison>(
+                          organization.id,
+                          `stays/${selected.id}/comparison`,
+                        ),
+                      );
+                      setInspection(null);
+                    })
+                  }
+                >
+                  <GitCompare size={17} /> Compare conditions
+                </button>
+              )}
+            </div>
+          </section>
+          {inspection && (
+            <section className="workspace-summary inspection-workspace">
+              <p className="eyebrow">
+                {inspection.phase === "pre_checkin"
+                  ? "Before check-in"
+                  : "After checkout"}
+              </p>
+              <h4>
+                Inspect inventory · {inspection.status.replaceAll("_", " ")}
+              </h4>
+              <p>
+                {inspection.items.filter((item) => item.observationId).length}{" "}
+                of {inspection.items.length} items recorded
+              </p>
+              {inspection.items.length === 0 ? (
+                <p>No registered inventory is available for this apartment.</p>
+              ) : (
+                <div className="inspection-item-list">
+                  {inspection.items.map((item) => (
+                    <form
+                      key={item.id}
+                      className="inspection-item-card"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const data = new FormData(event.currentTarget);
+                        void act(() =>
+                          saveInspectionItem(
+                            item,
+                            String(data.get("condition")),
+                            String(data.get("notes") || ""),
+                          ),
+                        );
+                      }}
+                    >
+                      <div>
+                        <strong>{item.name}</strong>
+                        <small>
+                          {item.placement ?? "Apartment"} · {item.kind}
+                        </small>
+                      </div>
+                      <label>
+                        Condition
+                        <select
+                          name="condition"
+                          defaultValue={item.condition ?? "not_checked"}
+                          disabled={inspection.status === "submitted"}
+                        >
+                          {[
+                            "good",
+                            "damaged",
+                            "faulty",
+                            "missing",
+                            "not_checked",
+                          ].map((condition) => (
+                            <option key={condition} value={condition}>
+                              {condition.replaceAll("_", " ")}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Notes
+                        <textarea
+                          name="notes"
+                          rows={2}
+                          maxLength={2000}
+                          defaultValue={item.notes ?? ""}
+                          disabled={inspection.status === "submitted"}
+                        />
+                      </label>
+                      {inspection.status === "draft" && (
+                        <button
+                          className="button secondary-button"
+                          disabled={busy}
+                        >
+                          Save condition
+                        </button>
+                      )}
+                      {item.observationId && inspection.status === "draft" && (
+                        <label className="button secondary-button photo-picker">
+                          <Camera size={17} /> Add photo
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            capture="environment"
+                            onChange={(event) => {
+                              const file = event.target.files?.[0];
+                              if (file)
+                                void act(() =>
+                                  uploadInspectionPhoto(item, file),
+                                );
+                            }}
+                          />
+                        </label>
+                      )}
+                      <div className="evidence-thumbnails">
+                        {inspection.evidence
+                          .filter(
+                            (photo) =>
+                              photo.observationId === item.observationId,
+                          )
+                          .map((photo) => {
+                            const base = `/api/organizations/${encodeURIComponent(organization.id)}/stays/${selected.id}/inspections/${inspection.id}/evidence/${photo.id}`;
+                            return (
+                              <a
+                                key={photo.id}
+                                href={`${base}/display`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <img
+                                  src={`${base}/thumbnail`}
+                                  alt={`Condition evidence for ${item.name}`}
+                                />
+                                <small>
+                                  Received {dateDisplay(photo.serverReceivedAt)}
+                                </small>
+                              </a>
+                            );
+                          })}
+                      </div>
+                    </form>
+                  ))}
+                </div>
+              )}
+              {inspection.status === "draft" && (
+                <button
+                  className="button primary-button"
+                  disabled={
+                    busy || inspection.items.some((item) => !item.observationId)
+                  }
+                  onClick={() =>
+                    void act(async () => {
+                      await call(
+                        organization.id,
+                        `stays/${selected.id}/inspections/${inspection.id}/submit`,
+                        {
+                          method: "POST",
+                          key: crypto.randomUUID(),
+                          data: { version: inspection.version },
+                        },
+                      );
+                      setNotice("Inspection finalized and locked.");
+                      await open(selected.id);
+                    })
+                  }
+                >
+                  Finalize inspection
+                </button>
+              )}
+            </section>
+          )}
+          {comparison && (
+            <section className="workspace-summary inspection-workspace">
+              <h4>Before-and-after condition comparison</h4>
+              <label>
+                Filter
+                <select
+                  value={comparisonFilter}
+                  onChange={(event) => setComparisonFilter(event.target.value)}
+                >
+                  <option value="all">All inspected items</option>
+                  <option value="changed">Condition changed</option>
+                  <option value="damaged">Damaged</option>
+                  <option value="missing">Missing</option>
+                  <option value="faulty">Faulty</option>
+                  <option value="not_checked">Not checked</option>
+                  <option value="incomplete">Evidence incomplete</option>
+                </select>
+              </label>
+              {!comparison.before && (
+                <p className="alert error-alert">
+                  Pre-check-in baseline is missing.
+                </p>
+              )}
+              {!comparison.after && <p>Post-checkout inspection is missing.</p>}
+              <div className="comparison-list">
+                {(comparison.before?.items ?? comparison.after?.items ?? [])
+                  .filter((before) => {
+                    const after = comparison.after?.items.find(
+                      (item) => item.inventoryId === before.inventoryId,
+                    );
+                    if (comparisonFilter === "all") return true;
+                    if (comparisonFilter === "changed")
+                      return before.condition !== after?.condition;
+                    if (comparisonFilter === "incomplete")
+                      return !before.observationId || !after?.observationId;
+                    return after?.condition === comparisonFilter;
+                  })
+                  .map((before) => {
+                    const after = comparison.after?.items.find(
+                      (item) => item.inventoryId === before.inventoryId,
+                    );
+                    return (
+                      <article
+                        key={before.inventoryId}
+                        className="comparison-card"
+                      >
+                        <h5>{before.name}</h5>
+                        <p>{before.placement ?? "Apartment"}</p>
+                        <div className="comparison-columns">
+                          {[before, after].map((item, index) => (
+                            <div key={index}>
+                              <strong>
+                                {index ? "After checkout" : "Before check-in"}
+                              </strong>
+                              {!item ? (
+                                <p>
+                                  Not inspected or no longer in the snapshot.
+                                </p>
+                              ) : (
+                                <>
+                                  <p>
+                                    {item.condition?.replaceAll("_", " ") ??
+                                      "Unverified"}
+                                  </p>
+                                  <p>{item.notes || "No notes"}</p>
+                                  <small>
+                                    Received{" "}
+                                    {dateDisplay(
+                                      item.serverRecordedAt ?? undefined,
+                                    )}
+                                  </small>
+                                </>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                        {before.observationId && after?.observationId && (
+                          <button
+                            className="button secondary-button"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(async () => {
+                                await call(
+                                  organization.id,
+                                  `stays/${selected.id}/discrepancies`,
+                                  {
+                                    method: "POST",
+                                    data: {
+                                      inventoryId: before.inventoryId,
+                                      earlierObservationId:
+                                        before.observationId,
+                                      laterObservationId: after.observationId,
+                                      kind:
+                                        after.condition === "missing"
+                                          ? "missing_asset"
+                                          : after.condition === "faulty"
+                                            ? "equipment_fault"
+                                            : "damage",
+                                      earlierCondition:
+                                        before.condition ?? "unverified",
+                                      laterCondition:
+                                        after.condition ?? "unverified",
+                                      description: `Condition changed from ${before.condition ?? "unverified"} to ${after.condition ?? "unverified"}. Responsibility is not determined.`,
+                                    },
+                                  },
+                                );
+                                setNotice("Neutral investigation opened.");
+                                await open(selected.id);
+                              })
+                            }
+                          >
+                            <AlertTriangle size={16} /> Investigate difference
+                          </button>
+                        )}
+                      </article>
+                    );
+                  })}
+              </div>
+            </section>
           )}
           {(selected.status === "checked_in" ||
             selected.status === "checked_out") && (

@@ -73,7 +73,7 @@ type Detail = Job & {
   evidence: Evidence[];
 };
 
-async function imageVariant(file: File, size: number, square: boolean) {
+export async function imageVariant(file: File, size: number, square: boolean) {
   const image = await createImageBitmap(file, {
     imageOrientation: "from-image",
   });

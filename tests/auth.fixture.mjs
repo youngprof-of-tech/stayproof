@@ -50,9 +50,17 @@ export async function capturedEmail(email, kind) {
 }
 
 export async function signupAndVerify(account) {
-  await apiRequest("/api/auth/sign-up/email", 200, {
+  const signup = await apiRequest("/api/auth/sign-up/email", 200, {
     data: { ...account, callbackURL: `${origin}/?auth=verified` },
   });
+  // The isolated local fast path creates a normal verified session directly.
+  // Full-security local mode still exercises the captured verification link.
+  if (signup.cookie) {
+    const session = await apiRequest("/api/auth/get-session", 200, {
+      cookie: signup.cookie,
+    });
+    if (session.body?.user?.emailVerified) return signup;
+  }
   const verificationUrl = await capturedEmail(account.email, "verification");
   const verification = await fetch(verificationUrl, { redirect: "manual" });
   assert.ok(

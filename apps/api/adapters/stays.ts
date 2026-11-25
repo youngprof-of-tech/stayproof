@@ -4,6 +4,7 @@ import type {
   ObservationCreate,
   DiscrepancyCreate,
   InvestigationChange,
+  InspectionObservation,
 } from "../stays";
 
 export type StayAccess = {
@@ -158,6 +159,312 @@ export function d1Stays(db: D1Database) {
         .all();
       return items.results;
     },
+    async startInspection(
+      a: StayAccess,
+      stayId: string,
+      phase: "pre_checkin" | "post_checkout",
+      key: string,
+    ) {
+      const target = await stay(a, stayId);
+      if (!target) return { error: "scope" } as const;
+      const status = String(target.status);
+      if (
+        (phase === "pre_checkin" && status !== "scheduled") ||
+        (phase === "post_checkout" && status !== "checked_out")
+      )
+        return { error: "state" } as const;
+      const replay = await db
+        .prepare(
+          "SELECT resource_id AS id FROM stay_inspection_idempotency WHERE organization_id=? AND actor_id=? AND operation=? AND idempotency_key=?",
+        )
+        .bind(a.organizationId, a.userId, `inspection.start.${phase}`, key)
+        .first<{ id: string }>();
+      if (replay) return { id: replay.id, replayed: true } as const;
+      const existing = await db
+        .prepare(
+          "SELECT id FROM stay_inspections WHERE organization_id=? AND stay_id=? AND phase=?",
+        )
+        .bind(a.organizationId, stayId, phase)
+        .first<{ id: string }>();
+      if (existing) return { id: existing.id, replayed: true } as const;
+      const inventory = await db
+        .prepare(
+          "SELECT DISTINCT i.id,i.name,i.kind,i.category,i.status,COALESCE(r.name,u.name,l.name,'Apartment') AS placement FROM inventory_records i LEFT JOIN inventory_placements p ON p.organization_id=i.organization_id AND p.inventory_id=i.id LEFT JOIN rooms r ON r.organization_id=p.organization_id AND r.id=p.room_id LEFT JOIN units u ON u.organization_id=p.organization_id AND u.id=p.unit_id LEFT JOIN locations l ON l.organization_id=p.organization_id AND l.id=p.location_id WHERE i.organization_id=? AND i.status='active' AND ((p.location_id=? AND (p.unit_id=? OR p.room_id IN (SELECT id FROM rooms WHERE organization_id=? AND unit_id=?))) OR EXISTS (SELECT 1 FROM facility_service_links f WHERE f.organization_id=i.organization_id AND f.facility_id=i.id AND f.location_id=? AND f.unit_id=?)) ORDER BY placement,i.category,i.name",
+        )
+        .bind(
+          a.organizationId,
+          target.location_id,
+          target.unit_id,
+          a.organizationId,
+          target.unit_id,
+          target.location_id,
+          target.unit_id,
+        )
+        .all<{
+          id: string;
+          name: string;
+          kind: string;
+          category: string | null;
+          status: string;
+          placement: string;
+        }>();
+      const id = crypto.randomUUID(),
+        time = now();
+      await db.batch([
+        db
+          .prepare(
+            "INSERT INTO stay_inspections (id,organization_id,stay_id,location_id,unit_id,phase,started_by,started_at) VALUES (?,?,?,?,?,?,?,?)",
+          )
+          .bind(
+            id,
+            a.organizationId,
+            stayId,
+            target.location_id,
+            target.unit_id,
+            phase,
+            a.userId,
+            time,
+          ),
+        ...inventory.results.map((item, index) =>
+          db
+            .prepare(
+              "INSERT INTO stay_inspection_items VALUES (?,?,?,?,?,?,?,?,?,?)",
+            )
+            .bind(
+              crypto.randomUUID(),
+              a.organizationId,
+              id,
+              item.id,
+              item.name,
+              item.kind,
+              item.category,
+              item.placement,
+              item.status,
+              index,
+            ),
+        ),
+        db
+          .prepare(
+            "INSERT INTO stay_inspection_idempotency VALUES (?,?,?,?,?,?)",
+          )
+          .bind(
+            a.organizationId,
+            a.userId,
+            `inspection.start.${phase}`,
+            key,
+            id,
+            time,
+          ),
+        db
+          .prepare("INSERT INTO stay_inspection_events VALUES (?,?,?,?,?,?,?)")
+          .bind(
+            crypto.randomUUID(),
+            a.organizationId,
+            id,
+            a.userId,
+            "started",
+            phase,
+            time,
+          ),
+      ]);
+      return { id, replayed: false } as const;
+    },
+    async inspection(a: StayAccess, stayId: string, inspectionId: string) {
+      if (!(await stay(a, stayId))) return null;
+      const inspection = await db
+        .prepare(
+          "SELECT s.*,u.name AS inspectorName FROM stay_inspections s JOIN user u ON u.id=s.started_by WHERE s.organization_id=? AND s.stay_id=? AND s.id=?",
+        )
+        .bind(a.organizationId, stayId, inspectionId)
+        .first<Record<string, unknown>>();
+      if (!inspection) return null;
+      const items = await db
+        .prepare(
+          "SELECT i.id,i.inventory_id AS inventoryId,i.snapshot_name AS name,i.snapshot_kind AS kind,i.snapshot_category AS category,i.snapshot_placement AS placement,i.snapshot_inventory_status AS inventoryStatus,o.id AS observationId,o.condition,o.notes,o.server_recorded_at AS serverRecordedAt,o.recorded_by AS recordedBy,u.name AS inspectorName FROM stay_inspection_items i LEFT JOIN stay_inspection_observations o ON o.organization_id=i.organization_id AND o.inspection_item_id=i.id AND o.is_current=1 LEFT JOIN user u ON u.id=o.recorded_by WHERE i.organization_id=? AND i.inspection_id=? ORDER BY i.sort_order",
+        )
+        .bind(a.organizationId, inspectionId)
+        .all<Record<string, unknown>>();
+      const evidence = await db
+        .prepare(
+          "SELECT e.id,e.observation_id AS observationId,e.inventory_id AS inventoryId,e.server_received_at AS serverReceivedAt,e.device_reported_capture_at AS deviceCapturedAt,u.name AS uploaderName FROM stay_inspection_evidence e JOIN user u ON u.id=e.uploader_user_id WHERE e.organization_id=? AND e.inspection_id=? ORDER BY e.server_received_at,e.id",
+        )
+        .bind(a.organizationId, inspectionId)
+        .all();
+      return {
+        ...inspection,
+        items: items.results,
+        evidence: evidence.results,
+      };
+    },
+    async observeInspection(
+      a: StayAccess,
+      stayId: string,
+      inspectionId: string,
+      input: InspectionObservation,
+      key: string,
+    ) {
+      const target = (await this.inspection(a, stayId, inspectionId)) as {
+        status: string;
+        version: number;
+      } | null;
+      if (!target || target.status !== "draft")
+        return { error: "state" } as const;
+      if (Number(target.version) !== input.version)
+        return { error: "conflict" } as const;
+      const replay = await db
+        .prepare(
+          "SELECT resource_id AS id FROM stay_inspection_idempotency WHERE organization_id=? AND actor_id=? AND operation='inspection.observe' AND idempotency_key=?",
+        )
+        .bind(a.organizationId, a.userId, key)
+        .first<{ id: string }>();
+      if (replay) return { id: replay.id, replayed: true } as const;
+      const item = await db
+        .prepare(
+          "SELECT id FROM stay_inspection_items WHERE organization_id=? AND inspection_id=? AND id=?",
+        )
+        .bind(a.organizationId, inspectionId, input.inspectionItemId)
+        .first<{ id: string }>();
+      if (!item) return { error: "scope" } as const;
+      const previous = await db
+        .prepare(
+          "SELECT id,revision FROM stay_inspection_observations WHERE organization_id=? AND inspection_item_id=? AND is_current=1",
+        )
+        .bind(a.organizationId, item.id)
+        .first<{ id: string; revision: number }>();
+      const id = crypto.randomUUID(),
+        time = now();
+      const statements = [];
+      if (previous)
+        statements.push(
+          db
+            .prepare(
+              "UPDATE stay_inspection_observations SET is_current=0 WHERE organization_id=? AND id=?",
+            )
+            .bind(a.organizationId, previous.id),
+        );
+      statements.push(
+        db
+          .prepare(
+            "INSERT INTO stay_inspection_observations VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+          )
+          .bind(
+            id,
+            a.organizationId,
+            inspectionId,
+            item.id,
+            input.condition,
+            input.notes ?? null,
+            a.userId,
+            time,
+            previous?.id ?? null,
+            (previous?.revision ?? 0) + 1,
+            1,
+          ),
+        db
+          .prepare(
+            "UPDATE stay_inspections SET version=version+1 WHERE organization_id=? AND id=? AND version=?",
+          )
+          .bind(a.organizationId, inspectionId, input.version),
+        db
+          .prepare(
+            "INSERT INTO stay_inspection_idempotency VALUES (?,?,'inspection.observe',?,?,?)",
+          )
+          .bind(a.organizationId, a.userId, key, id, time),
+        db
+          .prepare("INSERT INTO stay_inspection_events VALUES (?,?,?,?,?,?,?)")
+          .bind(
+            crypto.randomUUID(),
+            a.organizationId,
+            inspectionId,
+            a.userId,
+            previous ? "observation.corrected" : "observation.recorded",
+            item.id,
+            time,
+          ),
+      );
+      await db.batch(statements);
+      return { id, replayed: false } as const;
+    },
+    async submitInspection(
+      a: StayAccess,
+      stayId: string,
+      inspectionId: string,
+      version: number,
+      key: string,
+    ) {
+      const target = (await this.inspection(a, stayId, inspectionId)) as {
+        phase: string;
+        status: string;
+        version: number;
+        items: { observationId?: string | null }[];
+      } | null;
+      if (!target || target.status !== "draft")
+        return { error: "state" } as const;
+      if (target.items.some((item) => !item.observationId))
+        return { error: "incomplete" } as const;
+      const replay = await db
+        .prepare(
+          "SELECT resource_id AS id FROM stay_inspection_idempotency WHERE organization_id=? AND actor_id=? AND operation='inspection.submit' AND idempotency_key=?",
+        )
+        .bind(a.organizationId, a.userId, key)
+        .first<{ id: string }>();
+      if (replay) return { submitted: true, replayed: true } as const;
+      const time = now();
+      const result = await db
+        .prepare(
+          "UPDATE stay_inspections SET status='submitted',version=version+1,submitted_by=?,submitted_at=? WHERE organization_id=? AND id=? AND status='draft' AND version=?",
+        )
+        .bind(a.userId, time, a.organizationId, inspectionId, version)
+        .run();
+      if (!result.meta.changes) return { error: "conflict" } as const;
+      const column =
+        target.phase === "pre_checkin"
+          ? "pre_checkin_inspection_id"
+          : "post_checkout_inspection_id";
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE guest_stays SET ${column}=? WHERE organization_id=? AND id=?`,
+          )
+          .bind(inspectionId, a.organizationId, stayId),
+        db
+          .prepare(
+            "INSERT INTO stay_inspection_idempotency VALUES (?,?,'inspection.submit',?,?,?)",
+          )
+          .bind(a.organizationId, a.userId, key, inspectionId, time),
+        db
+          .prepare(
+            "INSERT INTO stay_inspection_events VALUES (?,?,?,?,'finalized',NULL,?)",
+          )
+          .bind(
+            crypto.randomUUID(),
+            a.organizationId,
+            inspectionId,
+            a.userId,
+            time,
+          ),
+      ]);
+      return { submitted: true, replayed: false } as const;
+    },
+    async comparison(a: StayAccess, stayId: string) {
+      const target = await stay(a, stayId);
+      if (!target) return null;
+      const inspections = await db
+        .prepare(
+          "SELECT id,phase FROM stay_inspections WHERE organization_id=? AND stay_id=? AND status='submitted'",
+        )
+        .bind(a.organizationId, stayId)
+        .all<{ id: string; phase: string }>();
+      const before = inspections.results.find((x) => x.phase === "pre_checkin");
+      const after = inspections.results.find(
+        (x) => x.phase === "post_checkout",
+      );
+      const details = await Promise.all([
+        before ? this.inspection(a, stayId, before.id) : null,
+        after ? this.inspection(a, stayId, after.id) : null,
+      ]);
+      return { before: details[0], after: details[1] };
+    },
     async create(a: StayAccess, input: StayCreate, key: string) {
       const replay = await db
         .prepare(
@@ -239,6 +546,24 @@ export function d1Stays(db: D1Database) {
       };
       if (!(allowed[old] ?? []).includes(input.status))
         return { error: "transition" };
+      if (input.status === "checked_in") {
+        const baseline = await db
+          .prepare(
+            "SELECT 1 FROM stay_inspections WHERE organization_id=? AND stay_id=? AND phase='pre_checkin' AND status='submitted'",
+          )
+          .bind(a.organizationId, id)
+          .first();
+        if (!baseline) return { error: "inspection_required" };
+      }
+      if (input.status === "completed") {
+        const checkout = await db
+          .prepare(
+            "SELECT 1 FROM stay_inspections WHERE organization_id=? AND stay_id=? AND phase='post_checkout' AND status='submitted'",
+          )
+          .bind(a.organizationId, id)
+          .first();
+        if (!checkout) return { error: "inspection_required" };
+      }
       const time = now(),
         actual =
           input.status === "checked_in"
@@ -356,12 +681,28 @@ export function d1Stays(db: D1Database) {
         !(await inventoryInUnit(a, target, input.inventoryId))
       )
         return { error: "inventory" };
+      for (const linkedId of [
+        input.earlierObservationId,
+        input.laterObservationId,
+      ].filter(Boolean) as string[]) {
+        const linked = await db
+          .prepare(
+            "SELECT i.inventory_id AS inventoryId FROM stay_inspection_observations o JOIN stay_inspection_items i ON i.organization_id=o.organization_id AND i.id=o.inspection_item_id JOIN stay_inspections s ON s.organization_id=o.organization_id AND s.id=o.inspection_id WHERE o.organization_id=? AND s.stay_id=? AND o.id=?",
+          )
+          .bind(a.organizationId, stayId, linkedId)
+          .first<{ inventoryId: string }>();
+        if (
+          !linked ||
+          (input.inventoryId && linked.inventoryId !== input.inventoryId)
+        )
+          return { error: "observation" };
+      }
       const id = crypto.randomUUID(),
         time = now();
       await db.batch([
         db
           .prepare(
-            "INSERT INTO condition_discrepancies (id,organization_id,stay_id,inventory_id,observation_id,kind,earlier_condition,later_condition,description,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO condition_discrepancies (id,organization_id,stay_id,inventory_id,observation_id,kind,earlier_condition,later_condition,description,created_by,created_at,updated_at,earlier_observation_id,later_observation_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           )
           .bind(
             id,
@@ -376,6 +717,8 @@ export function d1Stays(db: D1Database) {
             a.userId,
             time,
             time,
+            input.earlierObservationId ?? null,
+            input.laterObservationId ?? null,
           ),
         db
           .prepare(
@@ -400,7 +743,13 @@ export function d1Stays(db: D1Database) {
         )
         .bind(a.organizationId, id)
         .all();
-      return { ...item, events: events.results };
+      const evidence = await db
+        .prepare(
+          "SELECT e.id,e.observation_id AS observationId,e.server_received_at AS serverReceivedAt,e.device_reported_capture_at AS deviceCapturedAt,u.name AS uploaderName FROM stay_inspection_evidence e JOIN user u ON u.id=e.uploader_user_id WHERE e.organization_id=? AND e.observation_id IN (SELECT earlier_observation_id FROM condition_discrepancies WHERE organization_id=? AND id=? UNION SELECT later_observation_id FROM condition_discrepancies WHERE organization_id=? AND id=?) ORDER BY e.server_received_at",
+        )
+        .bind(a.organizationId, a.organizationId, id, a.organizationId, id)
+        .all();
+      return { ...item, events: events.results, evidence: evidence.results };
     },
     async investigate(
       a: StayAccess,

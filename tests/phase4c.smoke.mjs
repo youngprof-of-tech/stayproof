@@ -1,7 +1,13 @@
+/* global File, FormData */
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { apiRequest as request, signupAndVerify } from "./auth.fixture.mjs";
+import {
+  apiRequest as request,
+  origin,
+  signupAndVerify,
+} from "./auth.fixture.mjs";
 
 const route = (org, suffix) => `/api/organizations/${org}/${suffix}`;
 async function account(name) {
@@ -9,6 +15,37 @@ async function account(name) {
     password = `Test!9-${randomUUID()}`;
   const auth = await signupAndVerify({ name, email, password });
   return { cookie: auth.cookie, email };
+}
+const png = Uint8Array.from(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  ),
+);
+async function uploadEvidence(
+  org,
+  stayId,
+  inspectionId,
+  observationId,
+  cookie,
+) {
+  const form = new FormData();
+  for (const name of ["original", "thumbnail", "display"])
+    form.append(name, new File([png], `${name}.png`, { type: "image/png" }));
+  form.append("observationId", observationId);
+  const response = await fetch(
+    `${origin}${route(org, `stays/${stayId}/inspections/${inspectionId}/evidence`)}`,
+    {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: origin,
+        "Idempotency-Key": randomUUID(),
+      },
+      body: form,
+    },
+  );
+  assert.equal(response.status, 201, await response.text());
 }
 test("Phase 4C records stay, observations and neutral investigation with manager scope", async () => {
   const manager = await account("Stay Manager");
@@ -40,6 +77,27 @@ test("Phase 4C records stay, observations and neutral investigation with manager
       bathroomCount: 1,
     },
   });
+  for (const [name, category] of [
+    ["Television", "Entertainment"],
+    ["PlayStation 5", "Gaming"],
+    ["Sofa", "Furniture"],
+  ])
+    await request(route(id, "inventory"), 201, {
+      cookie: manager.cookie,
+      key: randomUUID(),
+      data: {
+        kind: "asset",
+        name,
+        category,
+        quantity: 1,
+        initialCondition: "Good",
+        placement: {
+          locationId: location.body.id,
+          type: "unit",
+          targetId: unit.body.id,
+        },
+      },
+    });
   const start = new Date(Date.now() + 7200000).toISOString(),
     end = new Date(Date.now() + 4 * 86400000).toISOString();
   const key = randomUUID();
@@ -76,6 +134,65 @@ test("Phase 4C records stay, observations and neutral investigation with manager
   ).body;
   assert.equal(details.status, "scheduled");
   assert.equal(details.baseline_job_id, null);
+  const pre = await request(
+    route(id, `stays/${created.body.id}/inspections`),
+    201,
+    {
+      cookie: manager.cookie,
+      key: randomUUID(),
+      data: { phase: "pre_checkin" },
+    },
+  );
+  let inspection = (
+    await request(
+      route(id, `stays/${created.body.id}/inspections/${pre.body.id}`),
+      200,
+      { cookie: manager.cookie },
+    )
+  ).body;
+  assert.equal(inspection.items.length, 3);
+  for (const item of inspection.items) {
+    const observed = await request(
+      route(
+        id,
+        `stays/${created.body.id}/inspections/${pre.body.id}/observations`,
+      ),
+      201,
+      {
+        cookie: manager.cookie,
+        key: randomUUID(),
+        data: {
+          inspectionItemId: item.id,
+          condition: "good",
+          notes: "Verified before guest arrival",
+          version: inspection.version,
+        },
+      },
+    );
+    inspection = (
+      await request(
+        route(id, `stays/${created.body.id}/inspections/${pre.body.id}`),
+        200,
+        { cookie: manager.cookie },
+      )
+    ).body;
+    await uploadEvidence(
+      id,
+      created.body.id,
+      pre.body.id,
+      observed.body.id,
+      manager.cookie,
+    );
+  }
+  await request(
+    route(id, `stays/${created.body.id}/inspections/${pre.body.id}/submit`),
+    200,
+    {
+      cookie: manager.cookie,
+      key: randomUUID(),
+      data: { version: inspection.version },
+    },
+  );
   await request(route(id, `stays/${created.body.id}/transition`), 200, {
     cookie: manager.cookie,
     data: { status: "checked_in", version: details.version },
@@ -107,6 +224,78 @@ test("Phase 4C records stay, observations and neutral investigation with manager
     cookie: manager.cookie,
     data: { status: "checked_out", version: details.version },
   });
+  details = (
+    await request(route(id, `stays/${created.body.id}`), 200, {
+      cookie: manager.cookie,
+    })
+  ).body;
+  const post = await request(
+    route(id, `stays/${created.body.id}/inspections`),
+    201,
+    {
+      cookie: manager.cookie,
+      key: randomUUID(),
+      data: { phase: "post_checkout" },
+    },
+  );
+  let postInspection = (
+    await request(
+      route(id, `stays/${created.body.id}/inspections/${post.body.id}`),
+      200,
+      { cookie: manager.cookie },
+    )
+  ).body;
+  for (const [index, item] of postInspection.items.entries()) {
+    await request(
+      route(
+        id,
+        `stays/${created.body.id}/inspections/${post.body.id}/observations`,
+      ),
+      201,
+      {
+        cookie: manager.cookie,
+        key: randomUUID(),
+        data: {
+          inspectionItemId: item.id,
+          condition: ["good", "damaged", "missing"][index],
+          notes: "Recorded after checkout",
+          version: postInspection.version,
+        },
+      },
+    );
+    postInspection = (
+      await request(
+        route(id, `stays/${created.body.id}/inspections/${post.body.id}`),
+        200,
+        { cookie: manager.cookie },
+      )
+    ).body;
+  }
+  await request(
+    route(id, `stays/${created.body.id}/inspections/${post.body.id}/submit`),
+    200,
+    {
+      cookie: manager.cookie,
+      key: randomUUID(),
+      data: { version: postInspection.version },
+    },
+  );
+  const comparison = await request(
+    route(id, `stays/${created.body.id}/comparison`),
+    200,
+    { cookie: manager.cookie },
+  );
+  assert.equal(comparison.body.before.items.length, 3);
+  assert.deepEqual(
+    comparison.body.after.items.map((item) => item.condition),
+    ["good", "damaged", "missing"],
+  );
+  const missingAfter = comparison.body.after.items.find(
+    (item) => item.condition === "missing",
+  );
+  const missingBefore = comparison.body.before.items.find(
+    (item) => item.inventoryId === missingAfter.inventoryId,
+  );
   const observed = await request(
     route(id, `stays/${created.body.id}/observations`),
     201,
@@ -117,6 +306,7 @@ test("Phase 4C records stay, observations and neutral investigation with manager
         source: "staff_observed",
         condition: "missing",
         description: "Remote not found after checkout",
+        inventoryId: missingAfter.inventoryId,
       },
     },
   );
@@ -130,6 +320,9 @@ test("Phase 4C records stay, observations and neutral investigation with manager
         laterCondition: "missing",
         description: "Remote missing during checkout",
         observationId: observed.body.id,
+        inventoryId: missingAfter.inventoryId,
+        earlierObservationId: missingBefore.observationId,
+        laterObservationId: missingAfter.observationId,
       },
     },
   );

@@ -20,3 +20,7 @@ Phase 3A implements locations, optional buildings, units, rooms/shared areas and
 Phase 4A must prove jobs without image storage. Phase 4B follows accepted access and retention policy. Phase 4C adds occupancy evidence without turning a cleaning job into a stay. Hardware starts only after software workflows stabilize.
 
 Phase 5 introduces the separate Owner Viewer only after the authorization, evidence and history it presents are real. It also adds maintenance reporting and assignment, technician submission, functional-test recording and an independent manager verification decision against the persistent Phase 3B asset/facility identity. Neither technician completion nor a photograph is treated as proof of successful repair.
+
+## Current release status
+
+Phase 4C is locally implemented and validated on `phase-4c/guest-condition-investigation`. It is not deployed to Cloudflare staging and has not received human staging acceptance. See [Phase 4C report](PHASE_04C_REPORT.md) and [feature/release checklist](FEATURE_RELEASE_CHECKLIST.md). Phase 5 remains unapproved and has not started.
