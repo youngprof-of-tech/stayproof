@@ -1,6 +1,7 @@
 import {
   Building2,
   ClipboardCheck,
+  CalendarDays,
   ChevronDown,
   Eye,
   EyeOff,
@@ -26,6 +27,7 @@ import { Properties } from "./Properties";
 import { Inventory } from "./Inventory";
 import { Turnstile } from "./Turnstile";
 import { Cleaning } from "./Cleaning";
+import { Stays } from "./Stays";
 
 type User = { name: string; email: string; emailVerified: boolean };
 type AuthView =
@@ -112,6 +114,7 @@ export function Workspace() {
   const [properties, setProperties] = useState(false);
   const [inventory, setInventory] = useState(false);
   const [cleaning, setCleaning] = useState(false);
+  const [stays, setStays] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
@@ -125,6 +128,7 @@ export function Workspace() {
     setProperties(organization.role !== "cleaner");
     setInventory(false);
     setCleaning(organization.role === "cleaner");
+    setStays(false);
     history.replaceState(null, "", "?organization=" + encodeURIComponent(id));
   }
   async function refresh(
@@ -490,6 +494,7 @@ export function Workspace() {
                       setProperties(true);
                       setInventory(false);
                       setCleaning(false);
+                      setStays(false);
                     }}
                   >
                     <Building2 size={18} /> Properties
@@ -500,16 +505,27 @@ export function Workspace() {
                       setInventory(true);
                       setProperties(false);
                       setCleaning(false);
+                      setStays(false);
                     }}
                   >
                     <Package size={18} /> Inventory
                   </button>
                 </>
               )}
+              {active?.role !== "cleaner" && <button
+                className={stays ? "active" : ""}
+                onClick={() => {
+                  setStays(true);
+                  setCleaning(false);
+                  setProperties(false);
+                  setInventory(false);
+                }}
+              ><CalendarDays size={18} /> Stays & Issues</button>}
               <button
                 className={cleaning ? "active" : ""}
                 onClick={() => {
                   setCleaning(true);
+                  setStays(false);
                   setProperties(false);
                   setInventory(false);
                 }}
@@ -590,7 +606,9 @@ export function Workspace() {
                 </span>
               </label>
             )}
-            {cleaning && active ? (
+            {stays && active ? (
+              <Stays organization={active} />
+            ) : cleaning && active ? (
               <Cleaning organization={active} />
             ) : inventory && active ? (
               <Inventory organization={active} />
