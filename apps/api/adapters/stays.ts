@@ -66,6 +66,14 @@ export function d1Stays(db: D1Database) {
 
   const parent = async (a: StayAccess, stayId: string) => stay(a, stayId);
 
+  async function inventoryInUnit(a: StayAccess, target: Record<string,unknown>, inventoryId: string) {
+    const found=await db.prepare(
+      "SELECT 1 FROM inventory_records i WHERE i.organization_id=? AND i.id=? AND i.status='active' AND (EXISTS (SELECT 1 FROM inventory_placements p WHERE p.organization_id=i.organization_id AND p.inventory_id=i.id AND p.location_id=? AND (p.unit_id=? OR p.room_id IN (SELECT id FROM rooms WHERE organization_id=? AND unit_id=?))) OR EXISTS (SELECT 1 FROM facility_service_links f WHERE f.organization_id=i.organization_id AND f.facility_id=i.id AND f.location_id=? AND f.unit_id=?))"
+    ).bind(a.organizationId,inventoryId,target.location_id,target.unit_id,a.organizationId,target.unit_id,target.location_id,target.unit_id).first();
+    return Boolean(found);
+  }
+
+
   return {
     access,
     async list(a: StayAccess) {
@@ -266,21 +274,7 @@ export function d1Stays(db: D1Database) {
         return { error: "state" };
       if (input.phase === "checkout" && state !== "checked_out")
         return { error: "state" };
-      if (input.inventoryId) {
-        const valid = await db
-          .prepare(
-            "SELECT 1 FROM inventory_records i JOIN inventory_placements p ON p.organization_id=i.organization_id AND p.inventory_id=i.id WHERE i.organization_id=? AND i.id=? AND i.status='active' AND p.location_id=? AND (p.unit_id=? OR (p.room_id IS NOT NULL AND EXISTS (SELECT 1 FROM rooms r WHERE r.organization_id=p.organization_id AND r.id=p.room_id AND r.unit_id=?)))",
-          )
-          .bind(
-            a.organizationId,
-            input.inventoryId,
-            target.location_id,
-            target.unit_id,
-            target.unit_id,
-          )
-          .first();
-        if (!valid) return { error: "inventory" };
-      }
+      if (input.inventoryId && !(await inventoryInUnit(a,target,input.inventoryId))) return {error:"inventory"};
       const id = crypto.randomUUID(),
         time = now();
       await db.batch([
@@ -338,22 +332,7 @@ export function d1Stays(db: D1Database) {
         )
           return { error: "observation" };
       }
-      if (input.inventoryId) {
-        const inScope = await db
-          .prepare(
-            "SELECT 1 FROM inventory_placements WHERE organization_id=? AND inventory_id=? AND location_id=? AND (unit_id=? OR room_id IN (SELECT id FROM rooms WHERE organization_id=? AND unit_id=?))",
-          )
-          .bind(
-            a.organizationId,
-            input.inventoryId,
-            target.location_id,
-            target.unit_id,
-            a.organizationId,
-            target.unit_id,
-          )
-          .first();
-        if (!inScope) return { error: "inventory" };
-      }
+      if (input.inventoryId && !(await inventoryInUnit(a,target,input.inventoryId))) return {error:"inventory"};
       const id = crypto.randomUUID(),
         time = now();
       await db.batch([
