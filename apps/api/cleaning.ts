@@ -23,6 +23,7 @@ export const templateInput = z.strictObject({
         ]),
         label: z.string().trim().min(1).max(180),
         required: z.boolean().default(true),
+        evidenceRequired: z.boolean().default(false),
         inventoryId: id.optional(),
       }),
     )

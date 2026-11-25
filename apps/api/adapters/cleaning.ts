@@ -220,7 +220,7 @@ export function d1Cleaning(db: D1Database) {
         ...input.items.map((item, position) =>
           db
             .prepare(
-              "INSERT INTO checklist_template_items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              "INSERT INTO checklist_template_items (id,organization_id,template_version_id,position,stage,item_type,label,required,inventory_id,created_at,evidence_required) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(
               crypto.randomUUID(),
@@ -233,6 +233,7 @@ export function d1Cleaning(db: D1Database) {
               item.required ? 1 : 0,
               item.inventoryId ?? null,
               now,
+              item.evidenceRequired ? 1 : 0,
             ),
         ),
       ];
@@ -267,7 +268,7 @@ export function d1Cleaning(db: D1Database) {
         ...input.items.map((item, position) =>
           db
             .prepare(
-              "INSERT INTO checklist_template_items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              "INSERT INTO checklist_template_items (id,organization_id,template_version_id,position,stage,item_type,label,required,inventory_id,created_at,evidence_required) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(
               crypto.randomUUID(),
@@ -280,6 +281,7 @@ export function d1Cleaning(db: D1Database) {
               item.required ? 1 : 0,
               item.inventoryId ?? null,
               now,
+              item.evidenceRequired ? 1 : 0,
             ),
         ),
         db
@@ -314,38 +316,47 @@ export function d1Cleaning(db: D1Database) {
     async detail(a: Access, jobId: string) {
       const selected = await job(a, jobId);
       if (!selected) return null;
-      const [items, submissions, reviews, events] = await Promise.all([
-        db
-          .prepare(
-            "SELECT id, position, stage, item_type AS itemType, label, required, inventory_id AS inventoryId, completed, condition, exception_note AS exceptionNote FROM cleaning_job_items WHERE organization_id=? AND job_id=? ORDER BY position",
-          )
-          .bind(a.organizationId, jobId)
-          .all<Row>(),
-        db
-          .prepare(
-            "SELECT id, revision, submitted_by AS submittedBy, submitted_at AS submittedAt FROM cleaning_submissions WHERE organization_id=? AND job_id=? ORDER BY revision",
-          )
-          .bind(a.organizationId, jobId)
-          .all<Row>(),
-        db
-          .prepare(
-            "SELECT r.id, r.submission_id AS submissionId, r.decision, r.notes, r.created_at AS createdAt, u.name AS reviewerName FROM cleaning_reviews r JOIN user u ON u.id=r.reviewer_id WHERE r.organization_id=? AND r.job_id=? ORDER BY r.created_at",
-          )
-          .bind(a.organizationId, jobId)
-          .all<Row>(),
-        db
-          .prepare(
-            "SELECT event_type AS eventType, from_status AS fromStatus, to_status AS toStatus, created_at AS createdAt FROM cleaning_job_events WHERE organization_id=? AND job_id=? ORDER BY created_at,id",
-          )
-          .bind(a.organizationId, jobId)
-          .all<Row>(),
-      ]);
+      const [items, submissions, reviews, events, evidence] = await Promise.all(
+        [
+          db
+            .prepare(
+              "SELECT id, position, stage, item_type AS itemType, label, required, evidence_required AS evidenceRequired, inventory_id AS inventoryId, completed, condition, exception_note AS exceptionNote FROM cleaning_job_items WHERE organization_id=? AND job_id=? ORDER BY position",
+            )
+            .bind(a.organizationId, jobId)
+            .all<Row>(),
+          db
+            .prepare(
+              "SELECT id, revision, submitted_by AS submittedBy, submitted_at AS submittedAt FROM cleaning_submissions WHERE organization_id=? AND job_id=? ORDER BY revision",
+            )
+            .bind(a.organizationId, jobId)
+            .all<Row>(),
+          db
+            .prepare(
+              "SELECT r.id, r.submission_id AS submissionId, r.decision, r.notes, r.created_at AS createdAt, u.name AS reviewerName FROM cleaning_reviews r JOIN user u ON u.id=r.reviewer_id WHERE r.organization_id=? AND r.job_id=? ORDER BY r.created_at",
+            )
+            .bind(a.organizationId, jobId)
+            .all<Row>(),
+          db
+            .prepare(
+              "SELECT event_type AS eventType, from_status AS fromStatus, to_status AS toStatus, created_at AS createdAt FROM cleaning_job_events WHERE organization_id=? AND job_id=? ORDER BY created_at,id",
+            )
+            .bind(a.organizationId, jobId)
+            .all<Row>(),
+          db
+            .prepare(
+              "SELECT e.id,e.job_item_id AS jobItemId,e.inventory_id AS inventoryId,e.stage,e.media_type AS mediaType,e.verified_byte_size AS byteSize,e.width,e.height,e.sha256_digest AS digest,e.processing_status AS processingStatus,e.server_received_at AS receivedAt,e.device_reported_capture_at AS deviceCapturedAt,e.capture_offset AS captureOffset,e.prior_evidence_id AS priorEvidenceId,e.correction_revision AS correctionRevision,u.name AS uploaderName FROM evidence_items e JOIN user u ON u.id=e.uploader_user_id WHERE e.organization_id=? AND e.cleaning_job_id=? ORDER BY e.server_received_at,e.id",
+            )
+            .bind(a.organizationId, jobId)
+            .all<Row>(),
+        ],
+      );
       return {
         ...selected,
         items: items.results,
         submissions: submissions.results,
         reviews: reviews.results,
         events: events.results,
+        evidence: evidence.results,
         actorRole: a.role,
       };
     },
@@ -412,7 +423,7 @@ export function d1Cleaning(db: D1Database) {
           ),
         db
           .prepare(
-            "INSERT INTO cleaning_job_items (id,organization_id,job_id,source_template_item_id,position,stage,item_type,label,required,inventory_id) SELECT lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-4'||substr(lower(hex(randomblob(2))),2)||'-a'||substr(lower(hex(randomblob(2))),2)||'-'||lower(hex(randomblob(6))), organization_id, ?, id, position, stage, item_type, label, required, inventory_id FROM checklist_template_items WHERE organization_id=? AND template_version_id=?",
+            "INSERT INTO cleaning_job_items (id,organization_id,job_id,source_template_item_id,position,stage,item_type,label,required,inventory_id,evidence_required) SELECT lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-4'||substr(lower(hex(randomblob(2))),2)||'-a'||substr(lower(hex(randomblob(2))),2)||'-'||lower(hex(randomblob(6))), organization_id, ?, id, position, stage, item_type, label, required, inventory_id, evidence_required FROM checklist_template_items WHERE organization_id=? AND template_version_id=?",
           )
           .bind(id, a.organizationId, template.id),
         db
@@ -565,7 +576,7 @@ export function d1Cleaning(db: D1Database) {
       const items = (
         await db
           .prepare(
-            "SELECT id,label,stage,required,completed,condition,exception_note AS exceptionNote,inventory_id AS inventoryId FROM cleaning_job_items WHERE organization_id=? AND job_id=? ORDER BY position",
+            "SELECT id,label,stage,required,evidence_required AS evidenceRequired,completed,condition,exception_note AS exceptionNote,inventory_id AS inventoryId FROM cleaning_job_items WHERE organization_id=? AND job_id=? ORDER BY position",
           )
           .bind(a.organizationId, jobId)
           .all<Row>()
@@ -576,6 +587,13 @@ export function d1Cleaning(db: D1Database) {
         )
       )
         return null;
+      const missingEvidence = await db
+        .prepare(
+          "SELECT COUNT(*) AS total FROM cleaning_job_items ji WHERE ji.organization_id=? AND ji.job_id=? AND ji.evidence_required=1 AND ji.stage IN ('before','after') AND NOT EXISTS (SELECT 1 FROM evidence_items e WHERE e.organization_id=ji.organization_id AND e.cleaning_job_id=ji.job_id AND e.job_item_id=ji.id AND e.stage=ji.stage AND e.processing_status='ready')",
+        )
+        .bind(a.organizationId, jobId)
+        .first<{ total: number }>();
+      if (Number(missingEvidence?.total ?? 0) > 0) return null;
       const count = await db
         .prepare(
           "SELECT COUNT(*) AS total FROM cleaning_submissions WHERE organization_id=? AND job_id=?",

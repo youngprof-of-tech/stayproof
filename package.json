@@ -20,6 +20,8 @@
     "test:phase3b": "node --test tests/phase3b.smoke.mjs",
     "test:phase4a": "node --test tests/phase4a.smoke.mjs",
     "test:phase4a:ui": "node tests/phase4a.ui.mjs",
+    "test:phase4b": "node --test tests/phase4b.smoke.mjs",
+    "test:phase4b:ui": "node tests/phase4b.ui.mjs",
     "test:phase3b:ui": "node tests/phase3b.ui.mjs",
     "test:phase2b": "node --test tests/phase2b.smoke.mjs",
     "test:phase2b:production": "node --test tests/phase2b-production.smoke.mjs",
