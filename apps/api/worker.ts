@@ -501,9 +501,13 @@ export default {
           const value = await service.detail(access, stayId);
           return value ? json(value) : json({ error: "Stay not found." }, 404);
         }
-        if (request.method === "GET" && resource === "inventory" && !discrepancyId) {
-          const value = await service.inventory(access,stayId);
-          return value ? json(value) : json({ error: "Stay not found." },404);
+        if (
+          request.method === "GET" &&
+          resource === "inventory" &&
+          !discrepancyId
+        ) {
+          const value = await service.inventory(access, stayId);
+          return value ? json(value) : json({ error: "Stay not found." }, 404);
         }
         if (
           request.method === "POST" &&

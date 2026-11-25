@@ -24,7 +24,12 @@ type Stay = {
   observations?: Observation[];
   discrepancies?: Discrepancy[];
   events?: Event[];
-  baselineEvidence?: {id:string;stage:string;itemLabel?:string|null;serverReceivedAt:string}[];
+  baselineEvidence?: {
+    id: string;
+    stage: string;
+    itemLabel?: string | null;
+    serverReceivedAt: string;
+  }[];
 };
 type Observation = {
   id: string;
@@ -118,7 +123,9 @@ export function Stays({ organization }: { organization: Membership }) {
   const [selected, setSelected] = useState<Stay | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
-  const [inventoryItems,setInventoryItems] = useState<{id:string;name:string;kind:string}[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<
+    { id: string; name: string; kind: string }[]
+  >([]);
   const [locationId, setLocationId] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -134,9 +141,12 @@ export function Stays({ organization }: { organization: Membership }) {
     setLocations(places.items ?? []);
   }
   async function open(id: string) {
-    const [detail,items]=await Promise.all([
-      call<Stay>(organization.id,`stays/${id}`),
-      call<{id:string;name:string;kind:string}[]>(organization.id,`stays/${id}/inventory`)
+    const [detail, items] = await Promise.all([
+      call<Stay>(organization.id, `stays/${id}`),
+      call<{ id: string; name: string; kind: string }[]>(
+        organization.id,
+        `stays/${id}/inventory`,
+      ),
     ]);
     setSelected(detail);
     setInventoryItems(items);
@@ -224,9 +234,7 @@ export function Stays({ organization }: { organization: Membership }) {
             <ArrowLeft size={16} /> All stays
           </button>
           <article className="workspace-summary">
-            <p className="eyebrow">
-              {selected.locationName ?? "Property"}
-            </p>
+            <p className="eyebrow">{selected.locationName ?? "Property"}</p>
             <h3>{selected.unitName ?? "Apartment stay"}</h3>
             <p>
               <strong>Status:</strong>{" "}
@@ -247,20 +255,54 @@ export function Stays({ organization }: { organization: Membership }) {
                 : "No approved pre-arrival condition documented"}
             </p>
           </article>
-          {!!selected.baseline_job_id && <section className="workspace-summary">
-            <h4>Approved guest-ready baseline</h4>
-            <p>Historical cleaning photos, not a continuous record of guest access. Select a thumbnail to see the authorized display image.</p>
-            {!selected.baselineEvidence?.length?<p>No photos attached to the approved cleaning record.</p>:
-             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:12}}>
-             {selected.baselineEvidence.map(e=>{
-               const path=`/api/organizations/${encodeURIComponent(organization.id)}/cleaning-jobs/${selected.baseline_job_id}/evidence/${e.id}`;
-               return <a key={e.id} href={path+"/display"} target="_blank" rel="noreferrer" aria-label={`Open ${e.stage} evidence`}>
-                 <img src={path+"/thumbnail"} alt={`${e.stage} cleaning evidence for ${e.itemLabel??"apartment"}`} style={{width:"100%",aspectRatio:"1",objectFit:"cover",borderRadius:12}}/>
-                 <small>{e.stage.toUpperCase()} · {e.itemLabel??"Apartment"} · {dateDisplay(e.serverReceivedAt)}</small>
-               </a>;
-             })}
-             </div>}
-          </section>}
+          {!!selected.baseline_job_id && (
+            <section className="workspace-summary">
+              <h4>Approved guest-ready baseline</h4>
+              <p>
+                Historical cleaning photos, not a continuous record of guest
+                access. Select a thumbnail to see the authorized display image.
+              </p>
+              {!selected.baselineEvidence?.length ? (
+                <p>No photos attached to the approved cleaning record.</p>
+              ) : (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))",
+                    gap: 12,
+                  }}
+                >
+                  {selected.baselineEvidence.map((e) => {
+                    const path = `/api/organizations/${encodeURIComponent(organization.id)}/cleaning-jobs/${selected.baseline_job_id}/evidence/${e.id}`;
+                    return (
+                      <a
+                        key={e.id}
+                        href={path + "/display"}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Open ${e.stage} evidence`}
+                      >
+                        <img
+                          src={path + "/thumbnail"}
+                          alt={`${e.stage} cleaning evidence for ${e.itemLabel ?? "apartment"}`}
+                          style={{
+                            width: "100%",
+                            aspectRatio: "1",
+                            objectFit: "cover",
+                            borderRadius: 12,
+                          }}
+                        />
+                        <small>
+                          {e.stage.toUpperCase()} · {e.itemLabel ?? "Apartment"}{" "}
+                          · {dateDisplay(e.serverReceivedAt)}
+                        </small>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
           {(["scheduled", "checked_in", "checked_out"] as string[]).includes(
             selected.status,
           ) && (
@@ -314,7 +356,8 @@ export function Stays({ organization }: { organization: Membership }) {
                         source: String(data.get("source")),
                         condition: String(data.get("condition")),
                         description: String(data.get("description")),
-                        inventoryId:String(data.get("inventoryId")||"")||undefined,
+                        inventoryId:
+                          String(data.get("inventoryId") || "") || undefined,
                       },
                     },
                   );
@@ -337,8 +380,16 @@ export function Stays({ organization }: { organization: Membership }) {
                   </option>
                 </select>
               </label>
-              <label>Related registered item (optional)
-                <select name="inventoryId"><option value="">Apartment condition (no item)</option>{inventoryItems.map(item=><option key={item.id} value={item.id}>{item.name} · {item.kind}</option>)}</select>
+              <label>
+                Related registered item (optional)
+                <select name="inventoryId">
+                  <option value="">Apartment condition (no item)</option>
+                  {inventoryItems.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} · {item.kind}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label>
                 Condition
@@ -380,7 +431,10 @@ export function Stays({ organization }: { organization: Membership }) {
                   <strong>
                     {o.phase.toUpperCase()} · {o.condition.replaceAll("_", " ")}
                   </strong>
-                  <p>{o.description}</p>{o.inventoryName&&<small>Registered item: {o.inventoryName}</small>}
+                  <p>{o.description}</p>
+                  {o.inventoryName && (
+                    <small>Registered item: {o.inventoryName}</small>
+                  )}
                   <small>
                     {o.source.replaceAll("_", " ")} · Received{" "}
                     {dateDisplay(o.serverRecordedAt)}
@@ -401,7 +455,8 @@ export function Stays({ organization }: { organization: Membership }) {
                       method: "POST",
                       data: {
                         kind: String(data.get("kind")),
-                        inventoryId:String(data.get("inventoryId")||"")||undefined,
+                        inventoryId:
+                          String(data.get("inventoryId") || "") || undefined,
                         earlierCondition:
                           String(data.get("earlierCondition") || "") ||
                           undefined,
@@ -438,8 +493,16 @@ export function Stays({ organization }: { organization: Membership }) {
                   ))}
                 </select>
               </label>
-              <label>Related registered item (optional)
-                  <select name="inventoryId"><option value="">No linked item</option>{inventoryItems.map(item=><option key={item.id} value={item.id}>{item.name} · {item.kind}</option>)}</select>
+              <label>
+                Related registered item (optional)
+                <select name="inventoryId">
+                  <option value="">No linked item</option>
+                  {inventoryItems.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} · {item.kind}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label>
                 Earlier condition (optional)
