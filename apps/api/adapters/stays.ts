@@ -100,12 +100,26 @@ export function d1Stays(db: D1Database) {
           .bind(a.organizationId, id)
           .all(),
       ]);
+      const baselineEvidence = target.baseline_job_id
+        ? await db.prepare(
+            "SELECT e.id,e.stage,e.job_item_id AS jobItemId,j.label AS itemLabel,e.server_received_at AS serverReceivedAt FROM evidence_items e LEFT JOIN cleaning_job_items j ON j.organization_id=e.organization_id AND j.id=e.job_item_id WHERE e.organization_id=? AND e.cleaning_job_id=? ORDER BY e.stage,e.server_received_at LIMIT 100"
+          ).bind(a.organizationId,target.baseline_job_id).all()
+        : { results: [] };
       return {
         ...target,
+        baselineEvidence: baselineEvidence.results,
         observations: observations.results,
         discrepancies: discrepancies.results,
         events: events.results,
       };
+    },
+    async inventory(a: StayAccess, id: string) {
+      const target = await stay(a,id);
+      if (!target) return null;
+      const items = await db.prepare(
+        "SELECT DISTINCT i.id,i.name,i.kind,i.category FROM inventory_records i WHERE i.organization_id=? AND i.status='active' AND (EXISTS (SELECT 1 FROM inventory_placements p WHERE p.organization_id=i.organization_id AND p.inventory_id=i.id AND p.location_id=? AND (p.unit_id=? OR p.room_id IN (SELECT r.id FROM rooms r WHERE r.organization_id=? AND r.unit_id=?))) OR EXISTS (SELECT 1 FROM facility_service_links f WHERE f.organization_id=i.organization_id AND f.facility_id=i.id AND f.location_id=? AND f.unit_id=?)) ORDER BY i.name LIMIT 200"
+      ).bind(a.organizationId,target.location_id,target.unit_id,a.organizationId,target.unit_id,target.location_id,target.unit_id).all();
+      return items.results;
     },
     async create(a: StayAccess, input: StayCreate, key: string) {
       const replay = await db
