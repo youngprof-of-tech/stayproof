@@ -125,7 +125,7 @@ export function d1Stays(db: D1Database) {
       // Half-open windows prevent back-to-back stays from being treated as overlapping.
       const conflict = await db
         .prepare(
-          "SELECT id FROM guest_stays WHERE organization_id=? AND unit_id=? AND status NOT IN ('cancelled','completed') AND expected_arrival_at < ? AND expected_checkout_at > ? LIMIT 1",
+          "SELECT id FROM guest_stays WHERE organization_id=? AND unit_id=? AND status <> 'cancelled' AND expected_arrival_at < ? AND expected_checkout_at > ? LIMIT 1",
         )
         .bind(
           a.organizationId,
