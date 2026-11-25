@@ -1,0 +1,32 @@
+name: Temporary Phase 4C formatter
+on:
+  push:
+    branches:
+      - phase-4c/guest-condition-investigation
+    paths:
+      - .github/workflows/phase4c-format.yml
+permissions:
+  contents: write
+jobs:
+  format:
+    if: github.repository == 'youngprof-of-tech/stayproof'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx prettier --write apps/api/stays.ts apps/api/adapters/stays.ts apps/api/worker.ts apps/web/Stays.tsx apps/web/Workspace.tsx tests/phase4c.smoke.mjs docs/PHASE_04C_REPORT.md
+      - name: Commit formatting only
+        run: |
+          if ! git diff --quiet; then
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git config user.name "github-actions[bot]"
+            git add apps/api/stays.ts apps/api/adapters/stays.ts apps/api/worker.ts apps/web/Stays.tsx apps/web/Workspace.tsx tests/phase4c.smoke.mjs docs/PHASE_04C_REPORT.md
+            git commit -m "style(phase4c): format changed files"
+            git push
+          fi
