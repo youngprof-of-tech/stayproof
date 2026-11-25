@@ -18,6 +18,8 @@ import { d1Organizations } from "./adapters/organizations";
 import { d1Portfolio } from "./adapters/portfolio";
 import { d1Inventory } from "./adapters/inventory";
 import { d1Cleaning } from "./adapters/cleaning";
+import { d1Evidence } from "./adapters/evidence";
+import { r2PrivateStorage } from "./adapters/r2-storage";
 import { handleApi } from "./http";
 import { authorizeOrganization, businessInput } from "./organizations";
 import {
@@ -49,6 +51,7 @@ import {
 
 interface Env {
   DB: D1Database;
+  EVIDENCE_BUCKET: R2Bucket;
   APP_ENV?: "development" | "test" | "production";
   BETTER_AUTH_SECRET?: string;
   BETTER_AUTH_URL?: string;
@@ -446,6 +449,106 @@ export default {
           { id: await organizations.create(session.user.id, input.data) },
           201,
         );
+      }
+      const evidenceMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/cleaning-jobs\/([^/]+)\/evidence(?:\/([^/]+)\/(thumbnail|display|original))?$/,
+      );
+      if (evidenceMatch) {
+        const organizationId = decodeURIComponent(evidenceMatch[1]);
+        const jobId = decodeURIComponent(evidenceMatch[2]);
+        const evidenceId = evidenceMatch[3]
+          ? decodeURIComponent(evidenceMatch[3])
+          : undefined;
+        const variant = evidenceMatch[4] as
+          "thumbnail" | "display" | "original" | undefined;
+        const cleaning = d1Cleaning(env.DB);
+        const access = await cleaning.access(session.user.id, organizationId);
+        if (!access)
+          return json({ error: "Evidence workspace not found." }, 404);
+        const evidence = d1Evidence(
+          env.DB,
+          r2PrivateStorage(env.EVIDENCE_BUCKET),
+        );
+        if (request.method === "POST" && !evidenceId) {
+          const key = request.headers.get("Idempotency-Key");
+          const type = request.headers.get("content-type") ?? "";
+          if (
+            !key ||
+            key.length > 100 ||
+            !type.startsWith("multipart/form-data")
+          )
+            return json({ error: "Evidence upload is invalid." }, 400);
+          const form = await request.formData().catch(() => null);
+          const original = form?.get("original");
+          const thumbnail = form?.get("thumbnail");
+          const display = form?.get("display");
+          const stage = form?.get("stage");
+          if (
+            !form ||
+            !(original instanceof File) ||
+            !(thumbnail instanceof File) ||
+            !(display instanceof File) ||
+            (stage !== "before" && stage !== "after")
+          )
+            return json({ error: "Choose a valid image and try again." }, 400);
+          const result = await evidence.upload(
+            access,
+            jobId,
+            {
+              stage,
+              jobItemId: String(form.get("jobItemId") || "") || undefined,
+              deviceCapturedAt:
+                String(form.get("deviceCapturedAt") || "") || undefined,
+              captureOffset:
+                String(form.get("captureOffset") || "") || undefined,
+              priorEvidenceId:
+                String(form.get("priorEvidenceId") || "") || undefined,
+              original,
+              thumbnail,
+              display,
+            },
+            key,
+          );
+          if ("error" in result) {
+            const failure = result.error ?? "invalid";
+            const status = ["forbidden", "scope"].includes(failure)
+              ? 404
+              : failure === "closed"
+                ? 409
+                : 400;
+            return json(
+              {
+                error:
+                  failure === "size"
+                    ? "Image is too large. Originals must be 8 MB or less."
+                    : failure === "closed"
+                      ? "Evidence can only be added while assigned work is in progress."
+                      : "The image could not be validated or attached to this job.",
+              },
+              status,
+            );
+          }
+          return json(result, result.replayed ? 200 : 201);
+        }
+        if (request.method === "GET" && evidenceId && variant) {
+          const object = await evidence.deliver(
+            access,
+            jobId,
+            evidenceId,
+            variant,
+          );
+          return object
+            ? new Response(object.body, {
+                headers: {
+                  "Content-Type": object.contentType,
+                  "Cache-Control": "private, no-store",
+                  "Content-Disposition": "inline",
+                  "X-Content-Type-Options": "nosniff",
+                },
+              })
+            : json({ error: "Evidence not found." }, 404);
+        }
+        return json({ error: "Method not allowed." }, 405);
       }
       const cleaningMatch = path.match(
         /^\/api\/organizations\/([^/]+)\/(cleaners|checklist-templates|cleaning-jobs)(?:\/([^/]+))?(?:\/(assign|start|submit|review|items|cancel|close))?(?:\/([^/]+))?$/,

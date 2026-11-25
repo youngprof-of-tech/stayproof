@@ -1,5 +1,8 @@
 import {
   CheckCircle2,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
   Clock3,
   Plus,
@@ -8,8 +11,9 @@ import {
   Sparkles,
   UserPlus,
   WifiOff,
+  X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Membership } from "../api/organizations";
 
 type Cleaner = {
@@ -26,9 +30,22 @@ type JobItem = {
   stage: "before" | "during" | "after";
   label: string;
   required: number;
+  evidenceRequired: number;
   completed: number;
   condition?: string;
   exceptionNote?: string;
+};
+type Evidence = {
+  id: string;
+  jobItemId?: string;
+  stage: "before" | "after";
+  uploaderName: string;
+  receivedAt: string;
+  deviceCapturedAt?: string;
+  captureOffset?: string;
+  processingStatus: "ready" | "failed";
+  width: number;
+  height: number;
 };
 type Job = {
   id: string;
@@ -53,7 +70,47 @@ type Detail = Job & {
     createdAt: string;
   }[];
   submissions: { id: string; revision: number; submittedAt: string }[];
+  evidence: Evidence[];
 };
+
+async function imageVariant(file: File, size: number, square: boolean) {
+  const image = await createImageBitmap(file, {
+    imageOrientation: "from-image",
+  });
+  const scale = square
+    ? Math.max(size / image.width, size / image.height)
+    : Math.min(1, size / Math.max(image.width, image.height));
+  const width = square ? size : Math.max(1, Math.round(image.width * scale));
+  const height = square ? size : Math.max(1, Math.round(image.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Image preview is unavailable.");
+  if (square) {
+    const drawWidth = image.width * scale;
+    const drawHeight = image.height * scale;
+    context.drawImage(
+      image,
+      (width - drawWidth) / 2,
+      (height - drawHeight) / 2,
+      drawWidth,
+      drawHeight,
+    );
+  } else context.drawImage(image, 0, 0, width, height);
+  image.close();
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (value) =>
+        value ? resolve(value) : reject(new Error("Image processing failed.")),
+      "image/jpeg",
+      0.82,
+    ),
+  );
+  return new File([blob], square ? "thumbnail.jpg" : "display.jpg", {
+    type: "image/jpeg",
+  });
+}
 
 async function call<T>(
   organizationId: string,
@@ -101,6 +158,12 @@ export function Cleaning({ organization }: { organization: Membership }) {
   const [syncState, setSyncState] = useState<"synced" | "local" | "syncing">(
     "synced",
   );
+  const [uploads, setUploads] = useState<
+    Record<string, { state: string; progress: number; error?: string }>
+  >({});
+  const [lightbox, setLightbox] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const uploadRequests = useRef<Record<string, XMLHttpRequest>>({});
 
   async function load() {
     const nextJobs = await call<Job[]>(organization.id, "cleaning-jobs");
@@ -245,6 +308,115 @@ export function Cleaning({ organization }: { organization: Membership }) {
     );
   }
 
+  async function uploadPhoto(item: JobItem, file: File) {
+    if (!selected) return;
+    if (file.size > 8 * 1024 * 1024) {
+      setUploads((current) => ({
+        ...current,
+        [item.id]: {
+          state: "failed",
+          progress: 0,
+          error: "Choose an image no larger than 8 MB.",
+        },
+      }));
+      return;
+    }
+    setUploads((current) => ({
+      ...current,
+      [item.id]: { state: "preparing", progress: 0 },
+    }));
+    try {
+      const [thumbnail, display] = await Promise.all([
+        imageVariant(file, 320, true),
+        imageVariant(file, 1600, false),
+      ]);
+      const form = new FormData();
+      form.append("original", file);
+      form.append("thumbnail", thumbnail);
+      form.append("display", display);
+      form.append("stage", item.stage);
+      form.append("jobItemId", item.id);
+      if (file.lastModified)
+        form.append(
+          "deviceCapturedAt",
+          new Date(file.lastModified).toISOString(),
+        );
+      form.append("captureOffset", String(-new Date().getTimezoneOffset()));
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        uploadRequests.current[item.id] = xhr;
+        xhr.open(
+          "POST",
+          `/api/organizations/${encodeURIComponent(organization.id)}/cleaning-jobs/${selected.id}/evidence`,
+        );
+        xhr.setRequestHeader("Idempotency-Key", crypto.randomUUID());
+        xhr.upload.onprogress = (event) =>
+          setUploads((current) => ({
+            ...current,
+            [item.id]: {
+              state: "uploading",
+              progress: event.lengthComputable
+                ? Math.round((event.loaded / event.total) * 100)
+                : 0,
+            },
+          }));
+        xhr.onerror = () =>
+          reject(new Error("Upload interrupted. Select retry when connected."));
+        xhr.onabort = () => reject(new Error("Upload cancelled."));
+        xhr.onload = () => {
+          delete uploadRequests.current[item.id];
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else {
+            const message = (() => {
+              try {
+                return (JSON.parse(xhr.responseText) as { error?: string })
+                  .error;
+              } catch {
+                return undefined;
+              }
+            })();
+            reject(new Error(message ?? "Upload was not accepted."));
+          }
+        };
+        xhr.send(form);
+      });
+      setUploads((current) => ({
+        ...current,
+        [item.id]: { state: "confirmed", progress: 100 },
+      }));
+      await open(selected.id);
+    } catch (reason) {
+      setUploads((current) => ({
+        ...current,
+        [item.id]: {
+          state: "failed",
+          progress: 0,
+          error: reason instanceof Error ? reason.message : "Upload failed.",
+        },
+      }));
+    }
+  }
+
+  const evidenceUrl = (item: Evidence, variant: "thumbnail" | "display") =>
+    `/api/organizations/${encodeURIComponent(organization.id)}/cleaning-jobs/${selected?.id}/evidence/${item.id}/${variant}`;
+  const orderedEvidence = selected?.evidence ?? [];
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const keyboard = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setLightboxOpen(false);
+      if (event.key === "ArrowRight")
+        setLightbox((index) => (index + 1) % orderedEvidence.length);
+      if (event.key === "ArrowLeft")
+        setLightbox(
+          (index) =>
+            (index - 1 + orderedEvidence.length) % orderedEvidence.length,
+        );
+    };
+    window.addEventListener("keydown", keyboard);
+    return () => window.removeEventListener("keydown", keyboard);
+  }, [lightboxOpen, orderedEvidence.length]);
+
   const progress = useMemo(() => {
     if (!selected?.items.length) return 0;
     return Math.round(
@@ -365,6 +537,8 @@ export function Cleaning({ organization }: { organization: Membership }) {
                     itemType: "condition_check",
                     label,
                     required: true,
+                    evidenceRequired:
+                      index === 0 || index === labels.length - 1,
                   })),
                 },
               });
@@ -744,6 +918,11 @@ export function Cleaning({ organization }: { organization: Membership }) {
                         ) : (
                           <small>Optional</small>
                         )}
+                        {!!item.evidenceRequired && (
+                          <small className="photo-required">
+                            Photo required
+                          </small>
+                        )}
                       </span>
                     </label>
                     {cleanerView && selected.status === "in_progress" && (
@@ -785,10 +964,139 @@ export function Cleaning({ organization }: { organization: Membership }) {
                         />
                       </div>
                     )}
+                    {(item.stage === "before" || item.stage === "after") && (
+                      <div className="item-evidence">
+                        <div className="evidence-thumbnails">
+                          {selected.evidence
+                            .filter((photo) => photo.jobItemId === item.id)
+                            .map((photo) => (
+                              <button
+                                type="button"
+                                key={photo.id}
+                                onClick={() => {
+                                  setLightbox(orderedEvidence.indexOf(photo));
+                                  setLightboxOpen(true);
+                                }}
+                                aria-label={`Open ${photo.stage} photo uploaded by ${photo.uploaderName}`}
+                              >
+                                <img
+                                  src={evidenceUrl(photo, "thumbnail")}
+                                  alt=""
+                                />
+                                <span>{photo.stage}</span>
+                              </button>
+                            ))}
+                        </div>
+                        {cleanerView && selected.status === "in_progress" && (
+                          <label className="photo-picker">
+                            <Camera size={17} /> Add {item.stage} photo
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              capture="environment"
+                              onChange={(event) => {
+                                const file = event.target.files?.[0];
+                                if (file) void uploadPhoto(item, file);
+                                event.currentTarget.value = "";
+                              }}
+                            />
+                          </label>
+                        )}
+                        {uploads[item.id] && (
+                          <div
+                            className={`upload-state upload-${uploads[item.id].state}`}
+                            role="status"
+                          >
+                            <span>
+                              {uploads[item.id].state === "confirmed"
+                                ? "Upload confirmed"
+                                : uploads[item.id].state === "failed"
+                                  ? uploads[item.id].error
+                                  : uploads[item.id].state === "preparing"
+                                    ? "Preparing private variants…"
+                                    : `Uploading ${uploads[item.id].progress}%`}
+                            </span>
+                            {uploads[item.id].state === "uploading" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  uploadRequests.current[item.id]?.abort()
+                                }
+                              >
+                                Cancel
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </article>
                 ))}
             </section>
           ))}
+          <section
+            className="evidence-comparison"
+            aria-labelledby="evidence-title"
+          >
+            <div>
+              <p className="eyebrow">Private inspection media</p>
+              <h5 id="evidence-title">Before and after evidence</h5>
+              <p>
+                Server receipt time is trusted. Device time is reported by the
+                device and is not independently verified.
+              </p>
+            </div>
+            <div className="comparison-grid">
+              {(["before", "after"] as const).map((stage) => {
+                const photos = selected.evidence.filter(
+                  (item) => item.stage === stage,
+                );
+                return (
+                  <div key={stage} className="comparison-column">
+                    <h6>{stage}</h6>
+                    {photos.length ? (
+                      photos.map((photo) => (
+                        <article key={photo.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLightbox(orderedEvidence.indexOf(photo));
+                              setLightboxOpen(true);
+                            }}
+                          >
+                            <img
+                              src={evidenceUrl(photo, "thumbnail")}
+                              alt={`${stage} cleaning evidence`}
+                            />
+                          </button>
+                          <strong>{photo.uploaderName}</strong>
+                          <small>
+                            Received by StayProof{" "}
+                            {new Date(photo.receivedAt).toLocaleString(
+                              "en-NG",
+                              { timeZone: selected.timezone || "Africa/Lagos" },
+                            )}
+                          </small>
+                          {photo.deviceCapturedAt && (
+                            <small>
+                              Device-reported{" "}
+                              {new Date(photo.deviceCapturedAt).toLocaleString(
+                                "en-NG",
+                              )}
+                            </small>
+                          )}
+                        </article>
+                      ))
+                    ) : (
+                      <p className="missing-evidence">
+                        No {stage} photo received
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
           {cleanerView && selected.status === "in_progress" && (
             <button
               disabled={busy || progress < 100}
@@ -873,6 +1181,54 @@ export function Cleaning({ organization }: { organization: Membership }) {
               ))}
             </section>
           )}
+        </div>
+      )}
+      {lightboxOpen && orderedEvidence[lightbox] && (
+        <div
+          className="evidence-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Evidence viewer"
+        >
+          <button
+            className="lightbox-close"
+            aria-label="Close evidence viewer"
+            onClick={() => setLightboxOpen(false)}
+          >
+            <X />
+          </button>
+          <button
+            aria-label="Previous image"
+            onClick={() =>
+              setLightbox(
+                (index) =>
+                  (index - 1 + orderedEvidence.length) % orderedEvidence.length,
+              )
+            }
+          >
+            <ChevronLeft />
+          </button>
+          <figure>
+            <img
+              src={evidenceUrl(orderedEvidence[lightbox], "display")}
+              alt={`${orderedEvidence[lightbox].stage} cleaning evidence`}
+            />
+            <figcaption>
+              {orderedEvidence[lightbox].stage.toUpperCase()} ·{" "}
+              {orderedEvidence[lightbox].uploaderName} · received{" "}
+              {new Date(orderedEvidence[lightbox].receivedAt).toLocaleString(
+                "en-NG",
+              )}
+            </figcaption>
+          </figure>
+          <button
+            aria-label="Next image"
+            onClick={() =>
+              setLightbox((index) => (index + 1) % orderedEvidence.length)
+            }
+          >
+            <ChevronRight />
+          </button>
         </div>
       )}
     </section>
