@@ -1,0 +1,60 @@
+name: Phase 4C integration
+on:
+  pull_request:
+    paths:
+      - "apps/api/stays.ts"
+      - "apps/api/adapters/stays.ts"
+      - "apps/api/worker.ts"
+      - "migrations/0009_guest_stay_condition.sql"
+      - "tests/phase4c.smoke.mjs"
+      - ".github/workflows/phase4c-integration.yml"
+  push:
+    branches:
+      - phase-4c/guest-condition-investigation
+permissions:
+  contents: read
+jobs:
+  phase4c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+          cache: npm
+      - run: npm ci
+      - name: Create isolated local development secrets
+        run: |
+          cat > .dev.vars <<'EOF'
+          APP_ENV=development
+          BETTER_AUTH_URL=http://127.0.0.1:5173
+          BETTER_AUTH_SECRET=stayproof-ci-only-not-for-production-secret-000000000000
+          LOCAL_AUTH_FAST_PATH=false
+          LOCAL_D1_ISOLATED=true
+          AUTH_EMAIL_CAPTURE_KEY=stayproof-phase4c-local-email-key-for-ci-0001
+          TURNSTILE_HOSTNAME=127.0.0.1
+          EOF
+      - name: Start isolated Worker and apply migrations
+        run: |
+          npm run dev:local >/tmp/stayproof-4c.log 2>&1 &
+          echo $! >/tmp/stayproof-4c.pid
+          for attempt in $(seq 1 90); do
+            if curl --silent --fail http://127.0.0.1:5173/api/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/stayproof-4c.log
+          exit 1
+      - name: Guest-stay and investigation integration test
+        run: npm run test:phase4c
+        env:
+          STAYPROOF_TEST_ORIGIN: http://127.0.0.1:5173
+          STAYPROOF_TEST_EMAIL_KEY: stayproof-phase4c-local-email-key-for-ci-0001
+      - name: Shutdown isolated Worker
+        if: always()
+        run: |
+          if test -f /tmp/stayproof-4c.pid; then
+            kill $(cat /tmp/stayproof-4c.pid) || true
+          fi
