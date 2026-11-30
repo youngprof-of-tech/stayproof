@@ -55,6 +55,15 @@ type Discrepancy = {
   earlierCondition?: string | null;
   laterCondition: string;
 };
+type Investigation = Discrepancy & {
+  earlierObservationId?: string | null;
+  laterObservationId?: string | null;
+  evidence: (InspectionEvidence & {
+    inspectionId: string;
+    phase: "pre_checkin" | "post_checkout";
+  })[];
+  events: Event[];
+};
 type Event = {
   action: string;
   fromStatus?: string | null;
@@ -172,6 +181,9 @@ export function Stays({ organization }: { organization: Membership }) {
   const [notice, setNotice] = useState("");
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [investigation, setInvestigation] = useState<Investigation | null>(
+    null,
+  );
   const [comparisonFilter, setComparisonFilter] = useState("all");
   const isManager = organization.role !== "cleaner";
   async function load() {
@@ -200,6 +212,15 @@ export function Stays({ organization }: { organization: Membership }) {
       await call<Inspection>(
         organization.id,
         `stays/${stayId}/inspections/${inspectionId}`,
+      ),
+    );
+  }
+  async function openInvestigation(discrepancyId: string) {
+    if (!selected) return;
+    setInvestigation(
+      await call<Investigation>(
+        organization.id,
+        `stays/${selected.id}/discrepancies/${discrepancyId}`,
       ),
     );
   }
@@ -759,6 +780,43 @@ export function Stays({ organization }: { organization: Membership }) {
                                       item.serverRecordedAt ?? undefined,
                                     )}
                                   </small>
+                                  <div className="evidence-thumbnails">
+                                    {(index
+                                      ? comparison.after
+                                      : comparison.before
+                                    )?.evidence
+                                      .filter(
+                                        (photo) =>
+                                          photo.observationId ===
+                                          item.observationId,
+                                      )
+                                      .map((photo) => {
+                                        const base = `/api/organizations/${encodeURIComponent(organization.id)}/stays/${selected.id}/inspections/${index ? comparison.after!.id : comparison.before!.id}/evidence/${photo.id}`;
+                                        return (
+                                          <a
+                                            key={photo.id}
+                                            href={`${base}/display`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            aria-label={`Open ${index ? "after" : "before"} evidence for ${item.name}`}
+                                          >
+                                            <img
+                                              src={`${base}/thumbnail`}
+                                              alt={`${index ? "After checkout" : "Before check-in"} evidence for ${item.name}`}
+                                            />
+                                          </a>
+                                        );
+                                      })}
+                                    {!(
+                                      index
+                                        ? comparison.after
+                                        : comparison.before
+                                    )?.evidence.some(
+                                      (photo) =>
+                                        photo.observationId ===
+                                        item.observationId,
+                                    ) && <span>No photo attached</span>}
+                                  </div>
                                 </>
                               )}
                             </div>
@@ -1010,6 +1068,14 @@ export function Stays({ organization }: { organization: Membership }) {
                   {d.finding && (
                     <p>Finding: {d.finding.replaceAll("_", " ")}</p>
                   )}
+                  <button
+                    type="button"
+                    className="button secondary-button"
+                    disabled={busy}
+                    onClick={() => void act(() => openInvestigation(d.id))}
+                  >
+                    <GitCompare size={16} /> Review linked evidence
+                  </button>
                   <form
                     onSubmit={(e) =>
                       submit(e, async (data) => {
@@ -1085,6 +1151,52 @@ export function Stays({ organization }: { organization: Membership }) {
                   </form>
                 </article>
               ))
+            )}
+            {investigation && (
+              <article className="comparison-card investigation-evidence">
+                <h5>Investigation evidence</h5>
+                <p>
+                  Linked photographs are shown by inspection stage. They
+                  document what StayProof received and do not determine
+                  responsibility.
+                </p>
+                <div className="comparison-columns">
+                  {(["pre_checkin", "post_checkout"] as const).map((phase) => {
+                    const photos = investigation.evidence.filter(
+                      (photo) => photo.phase === phase,
+                    );
+                    return (
+                      <div key={phase}>
+                        <strong>
+                          {phase === "pre_checkin"
+                            ? "Before check-in"
+                            : "After checkout"}
+                        </strong>
+                        <div className="evidence-thumbnails">
+                          {photos.map((photo) => {
+                            const base = `/api/organizations/${encodeURIComponent(organization.id)}/stays/${selected.id}/inspections/${photo.inspectionId}/evidence/${photo.id}`;
+                            return (
+                              <a
+                                key={photo.id}
+                                href={`${base}/display`}
+                                target="_blank"
+                                rel="noreferrer"
+                                aria-label={`Open ${phase.replaceAll("_", " ")} investigation evidence`}
+                              >
+                                <img
+                                  src={`${base}/thumbnail`}
+                                  alt={`${phase === "pre_checkin" ? "Before check-in" : "After checkout"} investigation evidence`}
+                                />
+                              </a>
+                            );
+                          })}
+                          {!photos.length && <span>No photo attached</span>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </article>
             )}
           </section>
           <section className="workspace-summary">

@@ -8,6 +8,7 @@ import {
 } from "./auth/email";
 import { verifyTurnstile } from "./auth/turnstile";
 import { localAuthenticationMode } from "./auth/local-mode";
+import { isDuplicateAccountResponse } from "./auth/signup-response";
 import {
   authenticationHeaders,
   authenticationIpHeader,
@@ -404,6 +405,9 @@ export default {
           response.status < 500 &&
           response.status !== 429
         ) {
+          if (fastPath && (await isDuplicateAccountResponse(response))) {
+            return json({ token: null, user: null }, 200);
+          }
           return json(
             {
               error:

@@ -732,7 +732,7 @@ export function d1Stays(db: D1Database) {
       if (!(await parent(a, stayId))) return null;
       const item = await db
         .prepare(
-          "SELECT * FROM condition_discrepancies WHERE organization_id=? AND stay_id=? AND id=?",
+          "SELECT id,stay_id AS stayId,inventory_id AS inventoryId,observation_id AS observationId,kind,status,version,earlier_condition AS earlierCondition,later_condition AS laterCondition,description,finding,resolution_notes AS resolutionNotes,earlier_observation_id AS earlierObservationId,later_observation_id AS laterObservationId,created_at AS createdAt,updated_at AS updatedAt FROM condition_discrepancies WHERE organization_id=? AND stay_id=? AND id=?",
         )
         .bind(a.organizationId, stayId, id)
         .first();
@@ -745,7 +745,7 @@ export function d1Stays(db: D1Database) {
         .all();
       const evidence = await db
         .prepare(
-          "SELECT e.id,e.observation_id AS observationId,e.server_received_at AS serverReceivedAt,e.device_reported_capture_at AS deviceCapturedAt,u.name AS uploaderName FROM stay_inspection_evidence e JOIN user u ON u.id=e.uploader_user_id WHERE e.organization_id=? AND e.observation_id IN (SELECT earlier_observation_id FROM condition_discrepancies WHERE organization_id=? AND id=? UNION SELECT later_observation_id FROM condition_discrepancies WHERE organization_id=? AND id=?) ORDER BY e.server_received_at",
+          "SELECT e.id,e.inspection_id AS inspectionId,e.observation_id AS observationId,e.inventory_id AS inventoryId,e.server_received_at AS serverReceivedAt,e.device_reported_capture_at AS deviceCapturedAt,u.name AS uploaderName,i.phase FROM stay_inspection_evidence e JOIN user u ON u.id=e.uploader_user_id JOIN stay_inspections i ON i.organization_id=e.organization_id AND i.id=e.inspection_id WHERE e.organization_id=? AND e.observation_id IN (SELECT earlier_observation_id FROM condition_discrepancies WHERE organization_id=? AND id=? UNION SELECT later_observation_id FROM condition_discrepancies WHERE organization_id=? AND id=?) ORDER BY i.phase,e.server_received_at,e.id",
         )
         .bind(a.organizationId, a.organizationId, id, a.organizationId, id)
         .all();

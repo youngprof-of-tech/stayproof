@@ -60,3 +60,34 @@ The Phase 4C workflow test registers a TV, PlayStation 5 and sofa; creates/final
 - Before staging: back up D1, inspect migration `0011`, confirm the private R2 binding, deploy only after owner approval, run the synthetic live matrix, review privacy-safe logs and complete human mobile testing.
 
 Phase 5 has not started.
+
+## Issue #17 staging-readiness review — 2026-11-30
+
+The current branch was reviewed against GitHub Issue #17. A local acceptance gap was found and corrected: checkout inspection photos are now exercised by the end-to-end test, the manager comparison displays private before and after thumbnails (including an explicit no-photo state), and an investigation can display the two linked evidence sets by inspection stage. The investigation response identifies each photo's inspection and phase while retaining organization, stay, location and manager authorization checks.
+
+Local validation after the change:
+
+- TypeScript and ESLint passed.
+- Portable unit/security suite passed: 17/17.
+- Phase 2 local fast-path authentication passed, including new registration, exact duplicate-account enumeration protection, invalid input, session lifecycle and organization isolation.
+- Phase 2B full email-verification/password-reset lifecycle passed, including Better Auth's native production-like duplicate-registration response. The isolated production-mode checks passed Turnstile fail-closed behavior, hidden local inbox and database-backed rate limiting.
+- Phase 4C Worker/D1/R2 workflow passed, including before and checkout uploads, stable inventory IDs, two-observation investigation linkage, authorized original retrieval and outsider denial.
+- Phase 4C real-browser comparison and linked-investigation evidence passed at 390 × 844 and 1440 × 900 with no horizontal overflow.
+- Phase 3A property hierarchy, Phase 3B inventory, Phase 4A cleaning and Phase 4B private-evidence regression suites passed.
+- Production frontend build and Worker dry run passed; the dry run reported the existing `DB` D1 and private `EVIDENCE_BUCKET` R2 bindings.
+
+The earlier Phase 2 repeated-signup failure is resolved. Better Auth already provides its timing-hardened generic duplicate response whenever email verification is required. StayProof now recognizes only Better Auth's exact `422 USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL` response in the isolated local fast path and converts that case to a generic `200` without a session cookie. Invalid email, validation, rate-limit, provider and server failures retain their error status. The production/full-verification path remains delegated to Better Auth and continues to require real email verification, Turnstile and database-backed rate limiting.
+
+No Cloudflare resource was read, modified or deployed during this review. Therefore the actual staging Worker version, remote D1 migration history, remote R2 privacy/binding, deployed secrets, live email/Turnstile behavior and live user journey remain unverified. Issue #17 stays open and Phase 5A stays blocked.
+
+### Safe staging procedure (requires explicit owner approval)
+
+1. Record the exact branch commit and inspect the current `stayproof-staging` Worker deployment/version and bindings without changing them. Confirm `LOCAL_AUTH_FAST_PATH` and `AUTH_EMAIL_CAPTURE_KEY` are absent.
+2. Export/backup the existing staging D1 database to a dated protected file. Record the restore command and verify that the backup is readable; do not reset or replace the database.
+3. List remote D1 migrations. Review `0009`, `0010` and `0011`, then apply only migrations missing from the remote migration table. Run `PRAGMA foreign_key_check` and record the result.
+4. Confirm that `EVIDENCE_BUCKET` points to the existing private staging R2 bucket and that no public bucket/domain access is enabled. Do not replace the bucket or existing objects.
+5. Confirm staging secrets and variables by name only: production-mode app environment, staging Better Auth URL/secret, Resend configuration, Turnstile hostname/site/secret keys, D1 and R2 bindings. Never print secret values.
+6. Run the full local validation matrix against the exact commit. Deploy that commit to the existing `stayproof-staging` Worker only, preserving its identity, URL, D1 and R2 resources.
+7. Use a verified staging manager and synthetic organization/unit/inventory/photos. Perform the complete Issue #17 journey, then repeat Phase 4A cleaner approval and Phase 4B private-evidence regression. Test 390px mobile and 1440px desktop, refresh/re-login persistence, upload failures, outsider/cross-organization/location denial and private-original access.
+8. Review redacted staging logs for confirmed errors. Record the Worker version, commit, migrations, binding names, test time/tester, results and rollback point without secrets, real identity data or private images.
+9. Obtain the product owner's explicit human acceptance before closing Issue #17 or starting Phase 5A.

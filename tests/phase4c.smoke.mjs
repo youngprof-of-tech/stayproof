@@ -246,7 +246,7 @@ test("Phase 4C records stay, observations and neutral investigation with manager
     )
   ).body;
   for (const [index, item] of postInspection.items.entries()) {
-    await request(
+    const observed = await request(
       route(
         id,
         `stays/${created.body.id}/inspections/${post.body.id}/observations`,
@@ -270,6 +270,13 @@ test("Phase 4C records stay, observations and neutral investigation with manager
         { cookie: manager.cookie },
       )
     ).body;
+    await uploadEvidence(
+      id,
+      created.body.id,
+      post.body.id,
+      observed.body.id,
+      manager.cookie,
+    );
   }
   await request(
     route(id, `stays/${created.body.id}/inspections/${post.body.id}/submit`),
@@ -286,6 +293,8 @@ test("Phase 4C records stay, observations and neutral investigation with manager
     { cookie: manager.cookie },
   );
   assert.equal(comparison.body.before.items.length, 3);
+  assert.equal(comparison.body.before.evidence.length, 3);
+  assert.equal(comparison.body.after.evidence.length, 3);
   assert.deepEqual(
     comparison.body.after.items.map((item) => item.condition),
     ["good", "damaged", "missing"],
@@ -333,6 +342,31 @@ test("Phase 4C records stay, observations and neutral investigation with manager
   let review = (await request(detailPath, 200, { cookie: manager.cookie }))
     .body;
   assert.equal(review.status, "open");
+  assert.equal(review.evidence.length, 2);
+  assert.deepEqual(
+    review.evidence.map((item) => item.phase),
+    ["post_checkout", "pre_checkin"].sort(),
+  );
+  assert.deepEqual(
+    new Set(review.evidence.map((item) => item.observationId)),
+    new Set([missingBefore.observationId, missingAfter.observationId]),
+  );
+  const beforePhoto = review.evidence.find(
+    (item) => item.phase === "pre_checkin",
+  );
+  const privatePhotoPath = route(
+    id,
+    `stays/${created.body.id}/inspections/${beforePhoto.inspectionId}/evidence/${beforePhoto.id}/original`,
+  );
+  const managerPhoto = await fetch(`${origin}${privatePhotoPath}`, {
+    headers: { Cookie: manager.cookie },
+  });
+  assert.equal(managerPhoto.status, 200);
+  assert.equal(managerPhoto.headers.get("cache-control"), "private, no-store");
+  const outsiderPhoto = await fetch(`${origin}${privatePhotoPath}`, {
+    headers: { Cookie: outsider.cookie },
+  });
+  assert.equal(outsiderPhoto.status, 404);
   await request(detailPath + "/transition", 200, {
     cookie: manager.cookie,
     data: {

@@ -39,6 +39,22 @@ test("local fast path creates a verified session with normal logout and login", 
   assert.equal(session.body.user.email, account.email);
   assert.equal(session.body.user.emailVerified, true);
 
+  const duplicate = await request("auth/sign-up/email", {
+    data: { ...account, callbackURL: origin },
+  });
+  assert.equal(duplicate.response.status, 200);
+  assert.deepEqual(duplicate.body, { token: null, user: null });
+  assert.equal(duplicate.cookie, undefined);
+
+  const invalid = await request("auth/sign-up/email", {
+    data: {
+      name: "Invalid",
+      email: "not-an-email",
+      password: account.password,
+    },
+  });
+  assert.equal(invalid.response.status, 400);
+
   const organization = await request("organizations", {
     cookie: signup.cookie,
     data: {

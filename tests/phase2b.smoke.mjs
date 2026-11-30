@@ -17,11 +17,22 @@ test("verification and password recovery enforce the complete session lifecycle"
   const signup = await request("/api/auth/sign-up/email", 200, {
     data: { ...account, callbackURL: `${origin}/?auth=verified` },
   });
+  const verificationUrl = await capturedEmail(account.email, "verification");
+  const duplicate = await request("/api/auth/sign-up/email", 200, {
+    data: { ...account, callbackURL: `${origin}/?auth=verified` },
+  });
+  assert.equal(duplicate.cookie, undefined);
+  await request("/api/auth/sign-up/email", 400, {
+    data: {
+      name: account.name,
+      email: "invalid-email",
+      password: account.password,
+    },
+  });
   await signIn(account.email, account.password, 403);
   if (signup.cookie)
     await request("/api/organizations", 403, { cookie: signup.cookie });
 
-  const verificationUrl = await capturedEmail(account.email, "verification");
   const verified = await fetch(verificationUrl, { redirect: "manual" });
   assert.ok([302, 303].includes(verified.status));
   const replayedVerification = await fetch(verificationUrl, {

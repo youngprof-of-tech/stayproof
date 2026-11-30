@@ -1,5 +1,6 @@
-/* global document */
+/* global document, File, FormData */
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
@@ -25,6 +26,31 @@ const organization = await request("/api/organizations", 201, {
 });
 const org = organization.body.id;
 const route = (suffix) => `/api/organizations/${org}/${suffix}`;
+const png = Uint8Array.from(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  ),
+);
+async function uploadPhoto(inspectionId, observationId) {
+  const form = new FormData();
+  for (const name of ["original", "thumbnail", "display"])
+    form.append(name, new File([png], `${name}.png`, { type: "image/png" }));
+  form.append("observationId", observationId);
+  const response = await fetch(
+    `${origin}${route(`stays/${stay.body.id}/inspections/${inspectionId}/evidence`)}`,
+    {
+      method: "POST",
+      headers: {
+        Cookie: auth.cookie,
+        Origin: origin,
+        "Idempotency-Key": randomUUID(),
+      },
+      body: form,
+    },
+  );
+  assert.equal(response.status, 201, await response.text());
+}
 const location = await request(route("portfolio/locations"), 201, {
   cookie: auth.cookie,
   key: randomUUID(),
@@ -90,7 +116,7 @@ async function completeInspection(phase, conditions) {
     )
   ).body;
   for (const [index, item] of detail.items.entries()) {
-    await request(
+    const observed = await request(
       route(
         `stays/${stay.body.id}/inspections/${created.body.id}/observations`,
       ),
@@ -114,6 +140,7 @@ async function completeInspection(phase, conditions) {
         { cookie: auth.cookie },
       )
     ).body;
+    await uploadPhoto(created.body.id, observed.body.id);
   }
   await request(
     route(`stays/${stay.body.id}/inspections/${created.body.id}/submit`),
@@ -142,6 +169,29 @@ await request(route(`stays/${stay.body.id}/transition`), 200, {
   data: { status: "checked_out", version: stayDetail.version },
 });
 await completeInspection("post_checkout", ["good", "damaged", "missing"]);
+const comparison = (
+  await request(route(`stays/${stay.body.id}/comparison`), 200, {
+    cookie: auth.cookie,
+  })
+).body;
+const before = comparison.before.items.find(
+  (item) => item.name === "PlayStation 5",
+);
+const after = comparison.after.items.find(
+  (item) => item.inventoryId === before.inventoryId,
+);
+await request(route(`stays/${stay.body.id}/discrepancies`), 201, {
+  cookie: auth.cookie,
+  data: {
+    inventoryId: before.inventoryId,
+    earlierObservationId: before.observationId,
+    laterObservationId: after.observationId,
+    kind: "damage",
+    earlierCondition: before.condition,
+    laterCondition: after.condition,
+    description: "Condition changed; responsibility is not determined.",
+  },
+});
 
 await mkdir("docs/qa", { recursive: true });
 const browser = await chromium.launch({
@@ -175,6 +225,14 @@ for (const [width, height] of [
   );
   assert.ok(
     await page.getByText("missing", { exact: true }).first().isVisible(),
+  );
+  await page.getByRole("button", { name: "Review linked evidence" }).click();
+  await page.getByRole("heading", { name: "Investigation evidence" }).waitFor();
+  assert.equal(
+    await page
+      .locator(".investigation-evidence .evidence-thumbnails img")
+      .count(),
+    2,
   );
   const overflow = await page.evaluate(
     () =>
