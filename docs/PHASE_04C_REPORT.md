@@ -6,7 +6,7 @@ Branch: `phase-4c/guest-condition-investigation`
 
 Base: verified Phase 4B commit `388fff4`
 
-Deployment: **not deployed**
+Deployment: **deployed to Cloudflare staging on 2026-12-01; human acceptance remains pending**
 
 ## Outcome
 
@@ -60,6 +60,29 @@ The Phase 4C workflow test registers a TV, PlayStation 5 and sofa; creates/final
 - Before staging: back up D1, inspect migration `0011`, confirm the private R2 binding, deploy only after owner approval, run the synthetic live matrix, review privacy-safe logs and complete human mobile testing.
 
 Phase 5 has not started.
+
+## Cloudflare staging deployment — 2026-12-01
+
+The reviewed commit `96ac7df99fe21be4c5f4e5bcd4e897571e11cd08` was deployed to the existing `stayproof-staging` Worker at <https://stayproof-staging.stayproof-ng.workers.dev>. Cloudflare assigned Worker version `58cd2bb7-5021-451d-a0c6-5cdf469dcab0`. The Worker identity, URL, existing D1 database, private R2 bucket and configured authentication/email/Turnstile resources were preserved. No production resource was changed.
+
+Before migration, the staging D1 database was exported to a dated local backup. Its SHA-256 digest is `2D091FC74D9FA1C1299E76E582556F19FDE48BE7D7B08DB104C68DFABDEEB897`. Recovery was verified by importing it into an isolated local D1 database: all 140 commands succeeded, 44 tables were present and `PRAGMA foreign_key_check` returned no violations. The protected backup path is intentionally not published in Git.
+
+Remote migrations `0009`, `0010` and `0011` were reviewed as additive/non-destructive and were the only pending migrations. They applied successfully. A second migration check reported no pending migrations; the remote foreign-key check remained clean. Pre-existing staging row counts were unchanged for users, organizations, locations, units and inventory.
+
+The existing `EVIDENCE_BUCKET` binding still targets `stayproof-evidence-staging`. Cloudflare reported no custom domain, disabled `r2.dev` public access, zero objects before this release test and no replacement bucket creation. Secret values were never read or printed. Secret names for Better Auth, Resend and Turnstile were present; staging variables point at the staging URL/hostname. Neither `LOCAL_AUTH_FAST_PATH` nor the local email inbox is enabled: `/api/auth/dev-inbox` returns `404`.
+
+Validation against the deployed release:
+
+- `/api/health`: `200` with database-backed healthy status.
+- `/api/auth/get-session` without credentials: `200` with a null session and no unauthorized data.
+- `/api/auth/security-config`: `200`; production-like authentication configuration is available.
+- Public sign-in/application shell: rendered successfully in a real browser.
+- Live responsive check: no horizontal overflow at 390 × 844 or 1440 × 900.
+- Full local regression matrix against the deployed commit: formatting, TypeScript, ESLint, unit/security (17/17), frontend build, Worker dry run and Phase 2, 2B, 3A, 3B, 4A, 4B and 4C suites passed.
+
+The live authenticated synthetic matrix is **not marked complete**. The available controlled browser session did not contain a staging test login, and creating or bypassing a verified account was not used as a substitute. Consequently manager re-login/session persistence, live inventory creation, cleaner-role submission, live private-photo upload, the complete live stay/inspection/comparison/investigation journey and true second-account cross-organization denial still require product-owner acceptance accounts. Automated Worker/D1/R2 tests cover those paths locally, but that is not represented as live human acceptance.
+
+Issue #17 must remain open until the product owner confirms these authenticated staging screens: sign-in and refresh/re-login persistence; Properties and Inventory; Cleaning job submission, photo evidence and manager approval; Stays & Issues stay creation; pre-check-in inspection and before photos; checkout inspection and after photos; side-by-side comparison; discrepancy investigation and evidence history; and the same journey on a phone viewport. A second verified organization/user is needed to witness cross-organization denial. Phase 5A remains blocked.
 
 ## Issue #17 staging-readiness review — 2026-11-30
 
