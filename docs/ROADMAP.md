@@ -2,18 +2,19 @@
 
 Each phase requires a separately approved implementation prompt.
 
-| Phase | Scope                                                      | Exit gate                                                                            |
-| ----- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| 0     | repository recovery and documentation baseline             | reproducible repository and documented gaps                                          |
-| 1     | project foundation                                         | builds, tests, local D1 health and provider boundaries validated                     |
-| 2     | authentication, organizations and access foundation        | real sessions and membership isolation validated                                     |
-| 3A    | property hierarchy and location scope                      | implemented and locally validated, pending review                                    |
-| 3B    | persistent inventory and shared-facility links             | inventory separation, placement and service-link invariants pass tests               |
-| 4A    | templates and cleaning lifecycle                           | job assignment, offline-safe draft/submission and review pass workflow tests         |
-| 4B    | private evidence and comparison                            | upload/delivery, derivatives, trust labels and comparisons pass security tests       |
-| 4C    | guest condition and discrepancy investigation              | stays remain distinct from cleaning and neutral investigations pass tests            |
-| 5     | operational dashboard, Owner Viewer and maintenance basics | real scoped projections, read-only oversight and verified service history pass tests |
-| Later | Guard Lite simulation, then hardware pilots                | existing inventory is reused and device integrity is demonstrated                    |
+| Phase | Scope                                               | Exit gate                                                                       |
+| ----- | --------------------------------------------------- | ------------------------------------------------------------------------------- |
+| 0     | repository recovery and documentation baseline      | reproducible repository and documented gaps                                     |
+| 1     | project foundation                                  | builds, tests, local D1 health and provider boundaries validated                |
+| 2     | authentication, organizations and access foundation | real sessions and membership isolation validated                                |
+| 3A    | property hierarchy and location scope               | implemented and locally validated, pending review                               |
+| 3B    | persistent inventory and shared-facility links      | inventory separation, placement and service-link invariants pass tests          |
+| 4A    | templates and cleaning lifecycle                    | job assignment, offline-safe draft/submission and review pass workflow tests    |
+| 4B    | private evidence and comparison                     | upload/delivery, derivatives, trust labels and comparisons pass security tests  |
+| 4C    | guest condition and discrepancy investigation       | stays remain distinct from cleaning and neutral investigations pass tests       |
+| 5A    | manager operational overview                        | real scoped counts, filters, action links and authorization tests pass          |
+| 5B+   | Owner Viewer and maintenance basics                 | separately approved read-only oversight and verified service history pass tests |
+| Later | Guard Lite simulation, then hardware pilots         | existing inventory is reused and device integrity is demonstrated               |
 
 Phase 3A implements locations, optional buildings, units, rooms/shared areas and scoped manager assignments. Phase 3B implements the six persistent inventory kinds, including shared facilities and service links. Images, inspections, cleaning workflows, dashboards, QR codes, billing and hardware remain excluded.
 
@@ -23,4 +24,4 @@ Phase 5 introduces the separate Owner Viewer only after the authorization, evide
 
 ## Current release status
 
-Phase 4C is locally implemented and validated on `phase-4c/guest-condition-investigation`. It is not deployed to Cloudflare staging and has not received human staging acceptance. See [Phase 4C report](PHASE_04C_REPORT.md) and [feature/release checklist](FEATURE_RELEASE_CHECKLIST.md). Phase 5 remains unapproved and has not started.
+Phase 4C is deployed to Cloudflare staging and the product owner accepted the workflows personally tested on 2026-12-01. Automated authorization coverage remains recorded separately from that manual acceptance. Phase 5A is implemented and locally validated on `phase-5a/manager-operational-overview`; staging deployment and product-owner acceptance are tracked separately in the Phase 5A report and feature checklist. Owner Viewer and maintenance remain unapproved and unstarted.
