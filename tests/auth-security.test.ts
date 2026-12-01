@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { authEmailContent } from "../apps/api/auth/email.ts";
 import { verifyTurnstile } from "../apps/api/auth/turnstile.ts";
+import { isDuplicateAccountResponse } from "../apps/api/auth/signup-response.ts";
 import {
   authenticationHeaders,
   trustedClientIp,
@@ -138,4 +139,34 @@ test("local authentication uses a server-controlled loopback bucket", () => {
   assert.equal(headers.get("x-stayproof-local-client-ip"), "127.0.0.1");
   assert.equal(headers.has("cf-connecting-ip"), false);
   assert.equal(headers.has("x-forwarded-for"), false);
+});
+
+test("only Better Auth's exact duplicate-account response is classified as enumeration-safe", async () => {
+  assert.equal(
+    await isDuplicateAccountResponse(
+      Response.json(
+        {
+          code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL",
+          message: "User already exists. Use another email.",
+        },
+        { status: 422 },
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    await isDuplicateAccountResponse(
+      Response.json({ code: "INVALID_EMAIL" }, { status: 422 }),
+    ),
+    false,
+  );
+  assert.equal(
+    await isDuplicateAccountResponse(
+      Response.json(
+        { code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" },
+        { status: 400 },
+      ),
+    ),
+    false,
+  );
 });
