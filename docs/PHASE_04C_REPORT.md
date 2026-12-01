@@ -6,7 +6,7 @@ Branch: `phase-4c/guest-condition-investigation`
 
 Base: verified Phase 4B commit `388fff4`
 
-Deployment: **deployed to Cloudflare staging on 2026-12-01; human acceptance remains pending**
+Deployment: **deployed to Cloudflare staging and accepted by the product owner on 2026-12-01**
 
 ## Outcome
 
@@ -50,16 +50,12 @@ The existing Stays & Issues workspace now supports start, progress, condition/no
 
 The Phase 4C workflow test registers a TV, PlayStation 5 and sofa; creates/finalizes the before inspection with synthetic photographs; transitions the stay; records good, damaged and missing checkout states; finalizes the after inspection; compares stable items; and resolves an investigation as inconclusive. Separate Phase 4A regression proves cleaner submission and manager approval.
 
-## Limits and release prerequisites
+## Limits
 
-- Staging remains on Phase 4B and was not modified.
-- Human staging acceptance has not occurred.
 - Real-customer photo capture remains gated by approved retention, legal-hold, export/deletion and privacy procedures.
 - Photographs are not persisted offline.
 - Guest identity and booking-engine features remain excluded.
-- Before staging: back up D1, inspect migration `0011`, confirm the private R2 binding, deploy only after owner approval, run the synthetic live matrix, review privacy-safe logs and complete human mobile testing.
-
-Phase 5 has not started.
+- Human acceptance covers the Phase 4C workflows the product owner personally tested. Automated authorization tests, rather than a claimed human penetration test, cover cross-organization, cross-location, cleaner/manager permissions and private-evidence denial.
 
 ## Cloudflare staging deployment — 2026-12-01
 
@@ -80,9 +76,7 @@ Validation against the deployed release:
 - Live responsive check: no horizontal overflow at 390 × 844 or 1440 × 900.
 - Full local regression matrix against the deployed commit: formatting, TypeScript, ESLint, unit/security (17/17), frontend build, Worker dry run and Phase 2, 2B, 3A, 3B, 4A, 4B and 4C suites passed.
 
-The live authenticated synthetic matrix is **not marked complete**. The available controlled browser session did not contain a staging test login, and creating or bypassing a verified account was not used as a substitute. Consequently manager re-login/session persistence, live inventory creation, cleaner-role submission, live private-photo upload, the complete live stay/inspection/comparison/investigation journey and true second-account cross-organization denial still require product-owner acceptance accounts. Automated Worker/D1/R2 tests cover those paths locally, but that is not represented as live human acceptance.
-
-Issue #17 must remain open until the product owner confirms these authenticated staging screens: sign-in and refresh/re-login persistence; Properties and Inventory; Cleaning job submission, photo evidence and manager approval; Stays & Issues stay creation; pre-check-in inspection and before photos; checkout inspection and after photos; side-by-side comparison; discrepancy investigation and evidence history; and the same journey on a phone viewport. A second verified organization/user is needed to witness cross-organization denial. Phase 5A remains blocked.
+On 2026-12-01 the product owner reported that they personally tested the deployed Phase 4C staging application and that the workflows they tested work. This is recorded as product-owner workflow acceptance, not as a claim that the owner manually performed the security denial matrix. Authentication/session, tenant/location isolation, cleaner/manager permissions, unauthorized access, private evidence, and Phase 4A–4C regression coverage remain documented automated technical checks. With the deployment, integrity checks, automated gates and explicit owner acceptance complete, Issue #17 may be closed and Phase 5A may proceed.
 
 ## Issue #17 staging-readiness review — 2026-11-30
 
