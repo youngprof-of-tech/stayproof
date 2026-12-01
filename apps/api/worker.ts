@@ -22,6 +22,7 @@ import { d1Cleaning } from "./adapters/cleaning";
 import { d1Evidence } from "./adapters/evidence";
 import { d1InspectionEvidence } from "./adapters/inspection-evidence";
 import { d1Stays } from "./adapters/stays";
+import { d1OperationalOverview } from "./adapters/overview";
 import {
   stayCreateInput,
   stayTransitionInput,
@@ -468,6 +469,27 @@ export default {
         );
       }
       // Phase 4C: only authorized owner/admin/manager identities can manage stays.
+      const overviewMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/overview$/,
+      );
+      if (overviewMatch) {
+        if (request.method !== "GET")
+          return json({ error: "Method not allowed." }, 405);
+        const organizationId = decodeURIComponent(overviewMatch[1]);
+        const overview = d1OperationalOverview(env.DB);
+        const access = await overview.access(session.user.id, organizationId);
+        if (!access)
+          return json({ error: "Operational overview not found." }, 404);
+        const locationId = new URL(request.url).searchParams.get("locationId");
+        if (locationId && !/^[0-9a-f-]{36}$/i.test(locationId))
+          return json({ error: "Invalid location filter." }, 400);
+        const value = await overview.load(access, {
+          ...(locationId ? { locationId } : {}),
+        });
+        return value
+          ? json(value)
+          : json({ error: "Operational overview not found." }, 404);
+      }
       const inspectionMatch = path.match(
         /^\/api\/organizations\/([^/]+)\/stays\/([^/]+)\/(inspections|comparison)(?:\/([^/]+))?(?:\/(observations|submit|evidence))?(?:\/([^/]+))?(?:\/(thumbnail|display|original))?$/,
       );

@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   LockKeyhole,
+  LayoutDashboard,
   LogOut,
   Mail,
   Package,
@@ -28,6 +29,7 @@ import { Inventory } from "./Inventory";
 import { Turnstile } from "./Turnstile";
 import { Cleaning } from "./Cleaning";
 import { Stays } from "./Stays";
+import { Overview } from "./Overview";
 
 type User = { name: string; email: string; emailVerified: boolean };
 type AuthView =
@@ -112,6 +114,7 @@ export function Workspace() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [properties, setProperties] = useState(false);
+  const [overview, setOverview] = useState(false);
   const [inventory, setInventory] = useState(false);
   const [cleaning, setCleaning] = useState(false);
   const [stays, setStays] = useState(false);
@@ -125,7 +128,8 @@ export function Workspace() {
     );
     setActive(organization);
     setCreating(false);
-    setProperties(organization.role !== "cleaner");
+    setOverview(organization.role !== "cleaner");
+    setProperties(false);
     setInventory(false);
     setCleaning(organization.role === "cleaner");
     setStays(false);
@@ -489,8 +493,21 @@ export function Workspace() {
               {active?.role !== "cleaner" && (
                 <>
                   <button
+                    className={overview ? "active" : ""}
+                    onClick={() => {
+                      setOverview(true);
+                      setProperties(false);
+                      setInventory(false);
+                      setCleaning(false);
+                      setStays(false);
+                    }}
+                  >
+                    <LayoutDashboard size={18} /> Overview
+                  </button>
+                  <button
                     className={properties ? "active" : ""}
                     onClick={() => {
+                      setOverview(false);
                       setProperties(true);
                       setInventory(false);
                       setCleaning(false);
@@ -502,6 +519,7 @@ export function Workspace() {
                   <button
                     className={inventory ? "active" : ""}
                     onClick={() => {
+                      setOverview(false);
                       setInventory(true);
                       setProperties(false);
                       setCleaning(false);
@@ -516,6 +534,7 @@ export function Workspace() {
                 <button
                   className={stays ? "active" : ""}
                   onClick={() => {
+                    setOverview(false);
                     setStays(true);
                     setCleaning(false);
                     setProperties(false);
@@ -528,6 +547,7 @@ export function Workspace() {
               <button
                 className={cleaning ? "active" : ""}
                 onClick={() => {
+                  setOverview(false);
                   setCleaning(true);
                   setStays(false);
                   setProperties(false);
@@ -610,7 +630,18 @@ export function Workspace() {
                 </span>
               </label>
             )}
-            {stays && active ? (
+            {overview && active ? (
+              <Overview
+                organization={active}
+                navigate={(destination) => {
+                  setOverview(false);
+                  setProperties(destination === "properties");
+                  setInventory(destination === "inventory");
+                  setCleaning(destination === "cleaning");
+                  setStays(destination === "stays");
+                }}
+              />
+            ) : stays && active ? (
               <Stays organization={active} />
             ) : cleaning && active ? (
               <Cleaning organization={active} />
@@ -619,7 +650,10 @@ export function Workspace() {
             ) : properties && active ? (
               <Properties
                 organization={active}
-                onBack={() => setProperties(false)}
+                onBack={() => {
+                  setProperties(false);
+                  setOverview(true);
+                }}
               />
             ) : creating ? (
               <form
