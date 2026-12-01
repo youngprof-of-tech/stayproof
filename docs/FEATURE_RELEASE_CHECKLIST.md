@@ -14,6 +14,6 @@
 | Post-checkout inspection           | Yes         | Passed locally                     | Deployed 2026-12-01 | Owner accepted tested workflow | Privacy/retention before real customer use    |
 | Before/after comparison            | Yes         | Photos passed at 390px/1440px      | Deployed 2026-12-01 | Owner accepted tested workflow | Privacy/retention before real customer use    |
 | Neutral investigation              | Yes         | Both evidence sets passed locally  | Deployed 2026-12-01 | Owner accepted tested workflow | Privacy/retention before real customer use    |
-| Manager operational overview       | Yes         | Counts, scope, queue and UI passed | Pending             | Pending                        | Phase 5A staging deployment and owner review  |
+| Manager operational overview       | Yes         | Counts, scope, queue and UI passed | Deployed 2026-12-01 | Pending owner review           | Phase 5A human staging acceptance             |
 | Phase 5 maintenance/Owner Viewer   | No          | Not run                            | Not deployed        | Not tested                     | Separate approval                             |
 | Production                         | No          | Not applicable                     | Staging only        | Not applicable                 | Privacy, email, security and release approval |

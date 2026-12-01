@@ -58,9 +58,30 @@ Existing tests continue to cover organization isolation, location assignments, c
 
 The local `.dev.vars` fast-path setting was restored after the full-verification Phase 2B test. No secret was printed or committed.
 
-## Release record
+## GitHub and Cloudflare staging release
 
-GitHub push, pull request, Cloudflare staging backup/deployment and live verification are recorded after those actions complete. Human Phase 5A acceptance remains pending until the product owner personally tests the staging screens.
+Implementation commit `cadcc0e3b5683a585aa18f65ceb717e616eb4467` was pushed to `phase-5a/manager-operational-overview`. Draft PR [#18](https://github.com/youngprof-of-tech/stayproof/pull/18) targets the accepted Phase 4C dependency branch rather than `master`.
+
+Before deployment, the existing staging D1 database was exported to a protected dated file. SHA-256 was `96CA1D9C08C7AF3226E643410AF4F16955D2C0B17DD704050FA585EE36263372`; the export contained 56 table declarations and 80 inserts. A fresh isolated local D1 restore executed all 182 commands successfully, preserved 1 user, 1 organization, 2 apartments and 4 inventory records, and returned no foreign-key violations. The previous Phase 4C Worker version `58cd2bb7-5021-451d-a0c6-5cdf469dcab0` remained the rollback baseline.
+
+No migration was added for Phase 5A, and the remote migration check reported no pending migrations. Commit `cadcc0e` was deployed to the existing `stayproof-staging` Worker at <https://stayproof-staging.stayproof-ng.workers.dev>. Cloudflare assigned version `8e7b059f-a8ce-4fb5-8e51-d83fd46feed3`. The existing Worker identity, D1 database, private `EVIDENCE_BUCKET` R2 binding, authentication secrets, Resend and Turnstile configuration were preserved. Production was not changed.
+
+## Live staging verification
+
+- Health endpoint: `200`.
+- Unauthenticated session endpoint: `200` with no privileged data.
+- Local development inbox: `404` on staging.
+- Existing authorized manager session survived deployment and reload.
+- Overview loaded from the staging D1 database with 2 active apartments, 3 inventory records in the authorized placement scope, 1 required post-checkout inspection and one matching action.
+- Inventory navigation loaded the existing three scoped records and one shared facility without mutation.
+- Location filter selected the authorized `Lekki Phase 2` location and retained the correct scoped counts.
+- `Open inspection` navigated to the existing Guest stays & investigations workspace.
+- Live Chrome checks passed at 390 × 844 and 1440 × 900 with seven summary cards, the action queue, five navigation destinations and no horizontal overflow.
+- Post-deployment D1 counts remained 1 user, 1 organization, 2 apartments, 4 inventory records, 0 cleaning jobs and 1 guest stay; the foreign-key check remained clean.
+
+The live browser used existing authorized staging records and did not create synthetic records or upload photographs. Phase 4A–4C regression behavior is covered by the full local Worker/D1/R2 matrix and the product owner's previously recorded Phase 4C acceptance; this report does not claim a new live cleaner/photo submission was performed during Phase 5A verification.
+
+Human Phase 5A acceptance remains pending until the product owner personally reviews the staging overview.
 
 ## Excluded scope
 

@@ -24,4 +24,4 @@ Phase 5 introduces the separate Owner Viewer only after the authorization, evide
 
 ## Current release status
 
-Phase 4C is deployed to Cloudflare staging and the product owner accepted the workflows personally tested on 2026-12-01. Automated authorization coverage remains recorded separately from that manual acceptance. Phase 5A is implemented and locally validated on `phase-5a/manager-operational-overview`; staging deployment and product-owner acceptance are tracked separately in the Phase 5A report and feature checklist. Owner Viewer and maintenance remain unapproved and unstarted.
+Phase 4C is deployed to Cloudflare staging and the product owner accepted the workflows personally tested on 2026-12-01. Automated authorization coverage remains recorded separately from that manual acceptance. Phase 5A is implemented, locally validated and deployed to the existing Cloudflare staging Worker from `phase-5a/manager-operational-overview`; product-owner Phase 5A acceptance remains pending. Owner Viewer and maintenance remain unapproved and unstarted.
