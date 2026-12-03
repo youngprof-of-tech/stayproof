@@ -8,6 +8,7 @@ import {
   Package,
   RefreshCw,
   SearchCheck,
+  Wrench,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Membership } from "../api/organizations";
@@ -17,7 +18,8 @@ import type {
   OverviewCounts,
 } from "../api/overview";
 
-type Destination = "properties" | "inventory" | "cleaning" | "stays";
+type Destination =
+  "properties" | "inventory" | "cleaning" | "stays" | "maintenance";
 
 const cards: Array<{
   key: keyof OverviewCounts;
@@ -26,6 +28,20 @@ const cards: Array<{
   icon: typeof Building2;
   destination: Destination;
 }> = [
+  {
+    key: "maintenanceOpen",
+    label: "Open maintenance",
+    detail: "Reported, assigned or correction work",
+    icon: Wrench,
+    destination: "maintenance",
+  },
+  {
+    key: "maintenanceAwaitingVerification",
+    label: "Repairs awaiting verification",
+    detail: "Technician submissions requiring manager review",
+    icon: CheckCircle2,
+    destination: "maintenance",
+  },
   {
     key: "activeApartments",
     label: "Active apartments",
@@ -87,13 +103,17 @@ function formatTime(value: string | null) {
 }
 
 function actionLabel(action: OverviewAction) {
-  return action.kind === "cleaning_review"
-    ? "Review cleaning"
-    : action.kind === "cleaning_correction"
-      ? "Open cleaning job"
-      : action.kind === "discrepancy"
-        ? "Review investigation"
-        : "Open inspection";
+  return action.kind === "maintenance_review"
+    ? "Verify repair"
+    : action.kind === "maintenance_open"
+      ? "Open maintenance"
+      : action.kind === "cleaning_review"
+        ? "Review cleaning"
+        : action.kind === "cleaning_correction"
+          ? "Open cleaning job"
+          : action.kind === "discrepancy"
+            ? "Review investigation"
+            : "Open inspection";
 }
 
 export function Overview({

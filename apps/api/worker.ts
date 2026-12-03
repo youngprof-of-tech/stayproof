@@ -23,6 +23,7 @@ import { d1Evidence } from "./adapters/evidence";
 import { d1InspectionEvidence } from "./adapters/inspection-evidence";
 import { d1Stays } from "./adapters/stays";
 import { d1OperationalOverview } from "./adapters/overview";
+import { d1Maintenance } from "./adapters/maintenance";
 import {
   stayCreateInput,
   stayTransitionInput,
@@ -63,6 +64,14 @@ import {
   templateInput,
   versionInput,
 } from "./cleaning";
+import {
+  maintenanceAssignInput,
+  maintenanceJobInput,
+  maintenanceReviewInput,
+  maintenanceVersionInput,
+  maintenanceWorkerInput,
+  maintenanceWorkInput,
+} from "./maintenance";
 
 interface Env {
   DB: D1Database;
@@ -489,6 +498,154 @@ export default {
         return value
           ? json(value)
           : json({ error: "Operational overview not found." }, 404);
+      }
+      const maintenanceEvidenceMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/maintenance-jobs\/([^/]+)\/evidence(?:\/([^/]+))?$/,
+      );
+      if (maintenanceEvidenceMatch) {
+        const organizationId = decodeURIComponent(maintenanceEvidenceMatch[1]);
+        const jobId = decodeURIComponent(maintenanceEvidenceMatch[2]);
+        const evidenceId = maintenanceEvidenceMatch[3]
+          ? decodeURIComponent(maintenanceEvidenceMatch[3])
+          : undefined;
+        const service = d1Maintenance(
+          env.DB,
+          r2PrivateStorage(env.EVIDENCE_BUCKET),
+        );
+        const access = await service.access(session.user.id, organizationId);
+        if (!access)
+          return json({ error: "Maintenance workspace not found." }, 404);
+        if (request.method === "POST" && !evidenceId) {
+          const kind = request.headers.get("x-evidence-kind") ?? "";
+          const key = request.headers.get("idempotency-key") ?? "";
+          if (
+            !/^(report|before_repair|repair|receipt)$/.test(kind) ||
+            key.length < 8 ||
+            key.length > 200
+          )
+            return json({ error: "Valid evidence metadata is required." }, 400);
+          const value = await service.upload(access, jobId, kind, request, key);
+          return value
+            ? json(value, value.replayed ? 200 : 201)
+            : json({ error: "Evidence could not be accepted." }, 400);
+        }
+        if (request.method === "GET" && evidenceId) {
+          const object = await service.deliver(access, jobId, evidenceId);
+          return object
+            ? new Response(object.body, {
+                headers: {
+                  "Content-Type": object.contentType,
+                  "Cache-Control": "private, no-store",
+                  "X-Content-Type-Options": "nosniff",
+                },
+              })
+            : json({ error: "Evidence not found." }, 404);
+        }
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const maintenanceMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/(maintenance-workers|maintenance-jobs)(?:\/([^/]+))?(?:\/(assign|start|submit|review|close))?$/,
+      );
+      if (maintenanceMatch) {
+        const organizationId = decodeURIComponent(maintenanceMatch[1]);
+        const resource = maintenanceMatch[2];
+        const jobId = maintenanceMatch[3]
+          ? decodeURIComponent(maintenanceMatch[3])
+          : undefined;
+        const action = maintenanceMatch[4];
+        const service = d1Maintenance(
+          env.DB,
+          r2PrivateStorage(env.EVIDENCE_BUCKET),
+        );
+        const access = await service.access(session.user.id, organizationId);
+        if (!access)
+          return json({ error: "Maintenance workspace not found." }, 404);
+        if (resource === "maintenance-workers") {
+          if (request.method === "GET")
+            return json(await service.listWorkers(access));
+          if (request.method === "POST") {
+            const parsed = maintenanceWorkerInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            if (!parsed.success)
+              return json({ error: "Check the technician information." }, 400);
+            const value = await service.addWorker(access, parsed.data);
+            return value
+              ? json(value, 201)
+              : json(
+                  { error: "Use a verified account and authorized locations." },
+                  400,
+                );
+          }
+        }
+        if (resource === "maintenance-jobs" && !jobId) {
+          if (request.method === "GET") return json(await service.list(access));
+          if (request.method === "POST") {
+            const parsed = maintenanceJobInput.safeParse(
+              await request.json().catch(() => null),
+            );
+            const key = request.headers.get("idempotency-key") ?? "";
+            if (!parsed.success || key.length < 8 || key.length > 200)
+              return json({ error: "Check the fault report." }, 400);
+            const value = await service.create(access, parsed.data, key);
+            return value
+              ? json(value, value.replayed ? 200 : 201)
+              : json({ error: "The selected asset is unavailable." }, 400);
+          }
+        }
+        if (
+          resource === "maintenance-jobs" &&
+          jobId &&
+          !action &&
+          request.method === "GET"
+        ) {
+          const value = await service.detail(access, jobId);
+          return value
+            ? json(value)
+            : json({ error: "Maintenance job not found." }, 404);
+        }
+        const body = await request.json().catch(() => null);
+        if (request.method !== "POST")
+          return json({ error: "Method not allowed." }, 405);
+        if (action === "assign") {
+          const parsed = maintenanceAssignInput.safeParse(body);
+          return parsed.success &&
+            (await service.assign(access, jobId!, parsed.data))
+            ? json({ id: jobId })
+            : json({ error: "Assignment is unavailable or changed." }, 409);
+        }
+        if (action === "start" || action === "close") {
+          const parsed = maintenanceVersionInput.safeParse(body);
+          const changed =
+            parsed.success &&
+            (action === "start"
+              ? await service.start(access, jobId!, parsed.data.version)
+              : await service.close(access, jobId!, parsed.data.version));
+          return changed
+            ? json({ id: jobId })
+            : json({ error: "Job state changed or access was denied." }, 409);
+        }
+        if (action === "submit") {
+          const parsed = maintenanceWorkInput.safeParse(body);
+          return parsed.success &&
+            (await service.submit(access, jobId!, parsed.data))
+            ? json({ id: jobId })
+            : json(
+                { error: "Repair submission is unavailable or changed." },
+                409,
+              );
+        }
+        if (action === "review") {
+          const parsed = maintenanceReviewInput.safeParse(body);
+          return parsed.success &&
+            (await service.review(access, jobId!, parsed.data))
+            ? json({ id: jobId })
+            : json(
+                { error: "Independent review is unavailable or changed." },
+                409,
+              );
+        }
+        return json({ error: "Method not allowed." }, 405);
       }
       const inspectionMatch = path.match(
         /^\/api\/organizations\/([^/]+)\/stays\/([^/]+)\/(inspections|comparison)(?:\/([^/]+))?(?:\/(observations|submit|evidence))?(?:\/([^/]+))?(?:\/(thumbnail|display|original))?$/,

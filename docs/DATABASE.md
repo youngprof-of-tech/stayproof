@@ -25,6 +25,7 @@ Phase 3A migration `0003_property_hierarchy.sql` implements locations, buildings
 | Occupancy     | lightweight stay references and guest issue reports                                                                   |
 | Evidence      | originals, derived variants and processing state                                                                      |
 | Investigation | discrepancies, events, findings and resolutions                                                                       |
+| Maintenance   | technician profiles/scope, asset-linked jobs, events and private repair evidence                                      |
 | Governance    | append-only audit events and pending high-risk changes                                                                |
 
 `inventory_records` holds shared identity fields only. Kind-specific fields belong in one matching detail table. Observations reference persistent records and never clone them. A shared facility has one identity and several service links. Placement describes where it is. Service coverage describes what it supports.
@@ -50,3 +51,7 @@ Dashboard totals are projections from authoritative records and expose freshness
 Migrations `0005_cleaning_operations.sql` and `0006_cleaning_submission_tenant_key.sql` add cleaner profiles and optional cleaning companies; checklist templates, immutable versions and ordered stage-aware items; cleaning jobs with server timestamps and optimistic versions; job-item snapshots with stable inventory references; and append-only submissions, reviews and lifecycle events.
 
 Composite tenant keys and queue indexes bound manager and cleaner queries. Stable text IDs, ISO timestamps and explicit checks remain portable. A PostgreSQL adapter can use JSONB and full transactions without changing application contracts.
+
+## Phase 5B maintenance accountability
+
+Migration `0012_maintenance_accountability.sql` adds dedicated maintenance worker/location scope, asset-linked jobs, append-oriented job events, original private evidence metadata and idempotency keys. It is additive and preserves existing identity, portfolio, inventory, cleaning, stay and evidence rows. Current job state is versioned; history and evidence are separate records. Shared-facility service relationships remain in Phase 3B tables, so maintenance history points to one persistent facility identity.

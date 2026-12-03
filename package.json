@@ -35,7 +35,9 @@
     "test:phase4c": "node --test tests/phase4c.smoke.mjs",
     "test:phase4c:ui": "node tests/phase4c.ui.mjs",
     "test:phase5a": "node --test tests/phase5a.smoke.mjs",
-    "test:phase5a:ui": "node tests/phase5a.ui.mjs"
+    "test:phase5a:ui": "node tests/phase5a.ui.mjs",
+    "test:phase5b": "node --test tests/phase5b.smoke.mjs",
+    "test:phase5b:ui": "node tests/phase5b.ui.mjs"
   },
   "dependencies": {
     "better-auth": "1.7.25",
