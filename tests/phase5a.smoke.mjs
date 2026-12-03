@@ -178,6 +178,8 @@ test("Phase 5A overview returns truthful role and location scoped operations", a
     preCheckinInspections: 1,
     postCheckoutInspections: 0,
     openDiscrepancies: 0,
+    maintenanceOpen: 0,
+    maintenanceAwaitingVerification: 0,
   });
   assert.equal(ownerOverview.body.actions.length, 2);
   assert.equal(ownerOverview.body.actions[0].kind, "cleaning_review");

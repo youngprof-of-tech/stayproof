@@ -13,6 +13,7 @@ import {
   Plus,
   UserRound,
   ShieldCheck,
+  Wrench,
 } from "lucide-react";
 import {
   useEffect,
@@ -30,6 +31,7 @@ import { Turnstile } from "./Turnstile";
 import { Cleaning } from "./Cleaning";
 import { Stays } from "./Stays";
 import { Overview } from "./Overview";
+import { Maintenance } from "./Maintenance";
 
 type User = { name: string; email: string; emailVerified: boolean };
 type AuthView =
@@ -118,6 +120,7 @@ export function Workspace() {
   const [inventory, setInventory] = useState(false);
   const [cleaning, setCleaning] = useState(false);
   const [stays, setStays] = useState(false);
+  const [maintenance, setMaintenance] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
@@ -128,11 +131,12 @@ export function Workspace() {
     );
     setActive(organization);
     setCreating(false);
-    setOverview(organization.role !== "cleaner");
+    setOverview(!["cleaner", "maintenance"].includes(organization.role));
     setProperties(false);
     setInventory(false);
     setCleaning(organization.role === "cleaner");
     setStays(false);
+    setMaintenance(organization.role === "maintenance");
     history.replaceState(null, "", "?organization=" + encodeURIComponent(id));
   }
   async function refresh(
@@ -490,7 +494,7 @@ export function Workspace() {
               <strong>{active?.name ?? "StayProof"}</strong>
             </div>
             <nav aria-label="Workspace navigation">
-              {active?.role !== "cleaner" && (
+              {active?.role !== "cleaner" && active?.role !== "maintenance" && (
                 <>
                   <button
                     className={overview ? "active" : ""}
@@ -500,6 +504,7 @@ export function Workspace() {
                       setInventory(false);
                       setCleaning(false);
                       setStays(false);
+                      setMaintenance(false);
                     }}
                   >
                     <LayoutDashboard size={18} /> Overview
@@ -512,6 +517,7 @@ export function Workspace() {
                       setInventory(false);
                       setCleaning(false);
                       setStays(false);
+                      setMaintenance(false);
                     }}
                   >
                     <Building2 size={18} /> Properties
@@ -524,13 +530,14 @@ export function Workspace() {
                       setProperties(false);
                       setCleaning(false);
                       setStays(false);
+                      setMaintenance(false);
                     }}
                   >
                     <Package size={18} /> Inventory
                   </button>
                 </>
               )}
-              {active?.role !== "cleaner" && (
+              {active?.role !== "cleaner" && active?.role !== "maintenance" && (
                 <button
                   className={stays ? "active" : ""}
                   onClick={() => {
@@ -539,23 +546,42 @@ export function Workspace() {
                     setCleaning(false);
                     setProperties(false);
                     setInventory(false);
+                    setMaintenance(false);
                   }}
                 >
                   <CalendarDays size={18} /> Stays & Issues
                 </button>
               )}
-              <button
-                className={cleaning ? "active" : ""}
-                onClick={() => {
-                  setOverview(false);
-                  setCleaning(true);
-                  setStays(false);
-                  setProperties(false);
-                  setInventory(false);
-                }}
-              >
-                <ClipboardCheck size={18} /> Cleaning
-              </button>
+              {active?.role !== "maintenance" && (
+                <button
+                  className={cleaning ? "active" : ""}
+                  onClick={() => {
+                    setOverview(false);
+                    setCleaning(true);
+                    setStays(false);
+                    setProperties(false);
+                    setInventory(false);
+                    setMaintenance(false);
+                  }}
+                >
+                  <ClipboardCheck size={18} /> Cleaning
+                </button>
+              )}
+              {active?.role !== "cleaner" && (
+                <button
+                  className={maintenance ? "active" : ""}
+                  onClick={() => {
+                    setOverview(false);
+                    setMaintenance(true);
+                    setCleaning(false);
+                    setStays(false);
+                    setProperties(false);
+                    setInventory(false);
+                  }}
+                >
+                  <Wrench size={18} /> Maintenance
+                </button>
+              )}
             </nav>
             <div className="sidebar-trust">
               <ShieldCheck size={17} />
@@ -639,8 +665,11 @@ export function Workspace() {
                   setInventory(destination === "inventory");
                   setCleaning(destination === "cleaning");
                   setStays(destination === "stays");
+                  setMaintenance(destination === "maintenance");
                 }}
               />
+            ) : maintenance && active ? (
+              <Maintenance organization={active} />
             ) : stays && active ? (
               <Stays organization={active} />
             ) : cleaning && active ? (

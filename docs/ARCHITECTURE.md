@@ -107,3 +107,9 @@ The turnover boundary is implemented behind `apps/api/cleaning.ts` and `apps/api
 Checklist template versions are immutable item sets. A job stores the selected version ID and copies item labels, stages, requirements and stable inventory references into `cleaning_job_items`. Later template edits cannot change historical work. Submissions store append-only snapshots; reviews and lifecycle events remain separate attributable rows.
 
 Phase 4B can attach private evidence to stable job, job-item/observation and submission identities without replacing inventory or changing this lifecycle. Phase 4A deliberately contains no file input or storage binding.
+
+## Phase 5B maintenance implementation
+
+`apps/api/maintenance.ts` owns provider-neutral validation and `apps/api/adapters/maintenance.ts` owns D1 and private-storage translation. The HTTP adapter authenticates first, then resolves manager organization/location scope or the technician's active profile, location and exact assignment. The React workspace receives only scoped jobs.
+
+Maintenance jobs reference an existing asset, fixture or facility ID. Optimistic state transitions update the current record, while every action and evidence receipt appends attributable history. Technician submission and functional-test recording remain distinct from manager verification. R2 object keys are opaque and evidence delivery reauthorizes the parent job before reading the original.

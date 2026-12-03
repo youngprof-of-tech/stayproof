@@ -19,6 +19,8 @@ export type OverviewCounts = {
   preCheckinInspections: number;
   postCheckoutInspections: number;
   openDiscrepancies: number;
+  maintenanceOpen: number;
+  maintenanceAwaitingVerification: number;
 };
 
 export type OverviewAction = {
@@ -28,7 +30,9 @@ export type OverviewAction = {
     | "cleaning_correction"
     | "pre_checkin"
     | "post_checkout"
-    | "discrepancy";
+    | "discrepancy"
+    | "maintenance_open"
+    | "maintenance_review";
   priority: number;
   title: string;
   detail: string;
@@ -36,7 +40,7 @@ export type OverviewAction = {
   locationName: string;
   unitName: string;
   dueAt: string | null;
-  target: "cleaning" | "stays";
+  target: "cleaning" | "stays" | "maintenance";
 };
 
 export type OperationalOverview = {
