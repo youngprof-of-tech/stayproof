@@ -4,14 +4,14 @@ Status date: 2026-12-03 (Africa/Lagos)
 
 ## Delivery status
 
-| Gate                        | Status                                 |
-| --------------------------- | -------------------------------------- |
-| Implemented                 | Complete locally                       |
-| Automated/local tests       | Passed                                 |
-| GitHub pushed               | Pending at time of this report section |
-| Cloudflare staging          | Pending safe backup and migration      |
-| Live technical verification | Pending deployment                     |
-| Human acceptance            | Pending product-owner review           |
+| Gate                        | Status                                                        |
+| --------------------------- | ------------------------------------------------------------- |
+| Implemented                 | Complete locally                                              |
+| Automated/local tests       | Passed                                                        |
+| GitHub pushed               | Commit `256a025`; draft PR #19                                |
+| Cloudflare staging          | Deployed 2026-12-03                                           |
+| Live technical verification | Public/security checks passed; authenticated workflow blocked |
+| Human acceptance            | Pending product-owner review                                  |
 
 Phase 5B was not present in any local branch, worktree, stash, reflog entry, GitHub branch or report when recovery started. It was implemented on `phase-5b/maintenance-accountability`, based exactly on `phase-5a/manager-operational-overview`. Unrelated uncommitted Phase 4A work in the `stayproof-remote` worktree was preserved and not modified.
 
@@ -57,12 +57,31 @@ The interface was informed by public leading-product patterns without copying la
 
 StayProof keeps its own design language and adds stricter independent verification, neutral evidence wording and shortlet location scope.
 
+## GitHub and Cloudflare staging release
+
+Implementation commit `256a025e40f6713a778f5e651449ecc90d1f6106` was pushed to `phase-5b/maintenance-accountability`. Draft PR [#19](https://github.com/youngprof-of-tech/stayproof/pull/19) targets `phase-5a/manager-operational-overview`, preserving the stacked dependency chain.
+
+Before migration, the existing remote database was exported to the protected local backup `stayproof-staging-db-pre-phase5b-20261203.sql`. Its size is 57,915 bytes and SHA-256 is `57842FEB714D57DC0CC4DE69047CAF149BB351AE9A8A4728CA32E1CBD1E6059D`. An isolated restore executed all 182 statements successfully, restored 57 tables, preserved the expected user/organization/inventory rows and returned no foreign-key violations.
+
+Migration `0012_maintenance_accountability.sql` was the only pending remote migration. It applied successfully; a second list returned no pending migrations and `PRAGMA foreign_key_check` remained empty. Before/after preservation counts were unchanged: 1 user, 1 organization, 1 location, 2 units, 4 inventory records, 0 cleaning jobs and 1 guest stay. The new maintenance tables start empty.
+
+The exact committed build was deployed to the existing `stayproof-staging` Worker at [https://stayproof-staging.stayproof-ng.workers.dev](https://stayproof-staging.stayproof-ng.workers.dev). Worker version: `7081ade8-e14c-471d-9af5-7864d0b23dc5`. The existing `DB` binding, `stayproof-evidence-staging` R2 binding, Worker URL, Better Auth/Resend/Turnstile secret names and production-mode variables were preserved. No replacement resource was created.
+
+Live checks after deployment:
+
+- Real browser: branded StayProof shell and production sign-in screen loaded.
+- `GET /api/health`: `200 {"status":"ok"}`.
+- `GET /api/auth/get-session` without credentials: `200 null`.
+- `GET /api/auth/dev-inbox`: `404`, confirming the local inbox is not deployed.
+- Unauthenticated maintenance API: `401`.
+- Deployed version listing identifies commit `256a025` and version `7081ade8-e14c-471d-9af5-7864d0b23dc5`.
+
+Authenticated live manager/technician workflow testing remains blocked because no staging credentials or authenticated browser session were available. Creating synthetic live accounts requires production Turnstile and real email verification. The agent did not bypass these controls, reuse unknown credentials or claim those flows passed. Product-owner human acceptance remains pending.
+
 ## Remaining gates
 
-- Record the GitHub commit and stacked PR against Phase 5A.
-- Back up and restore-check the existing staging D1 database before migration 0012.
-- Confirm the current Worker version, D1/R2 bindings and secret names without exposing values.
-- Apply only pending migration 0012, deploy the exact validated commit, and execute live synthetic manager/technician workflows.
+- Run the authenticated staging manager/technician workflow with authorized synthetic accounts after completing Turnstile and email verification.
+- Reconfirm previous feature access while signed in: properties, inventory, cleaning, stays and Phase 5A overview.
 - Product-owner human acceptance remains pending even after technical verification.
 - Receipt images currently use the same validated private image formats as other evidence; PDF receipts are intentionally not accepted in this phase.
 - Offline draft synchronization and derived maintenance thumbnails are not implemented; original evidence remains private and authorized.
