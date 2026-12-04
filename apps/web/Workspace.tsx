@@ -32,6 +32,7 @@ import { Cleaning } from "./Cleaning";
 import { Stays } from "./Stays";
 import { Overview } from "./Overview";
 import { Maintenance } from "./Maintenance";
+import { OwnerViewer } from "./OwnerViewer";
 
 type User = { name: string; email: string; emailVerified: boolean };
 type AuthView =
@@ -121,6 +122,7 @@ export function Workspace() {
   const [cleaning, setCleaning] = useState(false);
   const [stays, setStays] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
+  const [ownerViewer, setOwnerViewer] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
@@ -131,12 +133,15 @@ export function Workspace() {
     );
     setActive(organization);
     setCreating(false);
-    setOverview(!["cleaner", "maintenance"].includes(organization.role));
+    setOverview(
+      !["cleaner", "maintenance", "owner_viewer"].includes(organization.role),
+    );
     setProperties(false);
     setInventory(false);
     setCleaning(organization.role === "cleaner");
     setStays(false);
     setMaintenance(organization.role === "maintenance");
+    setOwnerViewer(organization.role === "owner_viewer");
     history.replaceState(null, "", "?organization=" + encodeURIComponent(id));
   }
   async function refresh(
@@ -494,12 +499,122 @@ export function Workspace() {
               <strong>{active?.name ?? "StayProof"}</strong>
             </div>
             <nav aria-label="Workspace navigation">
-              {active?.role !== "cleaner" && active?.role !== "maintenance" && (
-                <>
+              {active &&
+                !["cleaner", "maintenance", "owner_viewer"].includes(
+                  active.role,
+                ) && (
+                  <>
+                    <button
+                      className={overview ? "active" : ""}
+                      onClick={() => {
+                        setOverview(true);
+                        setProperties(false);
+                        setInventory(false);
+                        setCleaning(false);
+                        setStays(false);
+                        setMaintenance(false);
+                        setOwnerViewer(false);
+                      }}
+                    >
+                      <LayoutDashboard size={18} /> Overview
+                    </button>
+                    <button
+                      className={properties ? "active" : ""}
+                      onClick={() => {
+                        setOverview(false);
+                        setProperties(true);
+                        setInventory(false);
+                        setCleaning(false);
+                        setStays(false);
+                        setMaintenance(false);
+                        setOwnerViewer(false);
+                      }}
+                    >
+                      <Building2 size={18} /> Properties
+                    </button>
+                    <button
+                      className={inventory ? "active" : ""}
+                      onClick={() => {
+                        setOverview(false);
+                        setInventory(true);
+                        setProperties(false);
+                        setCleaning(false);
+                        setStays(false);
+                        setMaintenance(false);
+                        setOwnerViewer(false);
+                      }}
+                    >
+                      <Package size={18} /> Inventory
+                    </button>
+                  </>
+                )}
+              {active &&
+                !["cleaner", "maintenance", "owner_viewer"].includes(
+                  active.role,
+                ) && (
                   <button
-                    className={overview ? "active" : ""}
+                    className={stays ? "active" : ""}
                     onClick={() => {
-                      setOverview(true);
+                      setOverview(false);
+                      setStays(true);
+                      setCleaning(false);
+                      setProperties(false);
+                      setInventory(false);
+                      setMaintenance(false);
+                      setOwnerViewer(false);
+                    }}
+                  >
+                    <CalendarDays size={18} /> Stays & Issues
+                  </button>
+                )}
+              {active?.role !== "maintenance" &&
+                active?.role !== "owner_viewer" && (
+                  <button
+                    className={cleaning ? "active" : ""}
+                    onClick={() => {
+                      setOverview(false);
+                      setCleaning(true);
+                      setStays(false);
+                      setProperties(false);
+                      setInventory(false);
+                      setMaintenance(false);
+                      setOwnerViewer(false);
+                    }}
+                  >
+                    <ClipboardCheck size={18} /> Cleaning
+                  </button>
+                )}
+              {active?.role !== "cleaner" &&
+                active?.role !== "owner_viewer" && (
+                  <button
+                    className={maintenance ? "active" : ""}
+                    onClick={() => {
+                      setOverview(false);
+                      setMaintenance(true);
+                      setCleaning(false);
+                      setStays(false);
+                      setProperties(false);
+                      setInventory(false);
+                      setOwnerViewer(false);
+                    }}
+                  >
+                    <Wrench size={18} /> Maintenance
+                  </button>
+                )}
+              {active?.role === "owner_viewer" && (
+                <button className="active" onClick={() => setOwnerViewer(true)}>
+                  <Eye size={18} /> Owner overview
+                </button>
+              )}
+              {active &&
+                !["cleaner", "maintenance", "owner_viewer"].includes(
+                  active.role,
+                ) && (
+                  <button
+                    className={ownerViewer ? "active" : ""}
+                    onClick={() => {
+                      setOwnerViewer(true);
+                      setOverview(false);
                       setProperties(false);
                       setInventory(false);
                       setCleaning(false);
@@ -507,81 +622,9 @@ export function Workspace() {
                       setMaintenance(false);
                     }}
                   >
-                    <LayoutDashboard size={18} /> Overview
+                    <Eye size={18} /> Owner access
                   </button>
-                  <button
-                    className={properties ? "active" : ""}
-                    onClick={() => {
-                      setOverview(false);
-                      setProperties(true);
-                      setInventory(false);
-                      setCleaning(false);
-                      setStays(false);
-                      setMaintenance(false);
-                    }}
-                  >
-                    <Building2 size={18} /> Properties
-                  </button>
-                  <button
-                    className={inventory ? "active" : ""}
-                    onClick={() => {
-                      setOverview(false);
-                      setInventory(true);
-                      setProperties(false);
-                      setCleaning(false);
-                      setStays(false);
-                      setMaintenance(false);
-                    }}
-                  >
-                    <Package size={18} /> Inventory
-                  </button>
-                </>
-              )}
-              {active?.role !== "cleaner" && active?.role !== "maintenance" && (
-                <button
-                  className={stays ? "active" : ""}
-                  onClick={() => {
-                    setOverview(false);
-                    setStays(true);
-                    setCleaning(false);
-                    setProperties(false);
-                    setInventory(false);
-                    setMaintenance(false);
-                  }}
-                >
-                  <CalendarDays size={18} /> Stays & Issues
-                </button>
-              )}
-              {active?.role !== "maintenance" && (
-                <button
-                  className={cleaning ? "active" : ""}
-                  onClick={() => {
-                    setOverview(false);
-                    setCleaning(true);
-                    setStays(false);
-                    setProperties(false);
-                    setInventory(false);
-                    setMaintenance(false);
-                  }}
-                >
-                  <ClipboardCheck size={18} /> Cleaning
-                </button>
-              )}
-              {active?.role !== "cleaner" && (
-                <button
-                  className={maintenance ? "active" : ""}
-                  onClick={() => {
-                    setOverview(false);
-                    setMaintenance(true);
-                    setCleaning(false);
-                    setStays(false);
-                    setProperties(false);
-                    setInventory(false);
-                  }}
-                >
-                  <Wrench size={18} /> Maintenance
-                </button>
-              )}
+                )}
             </nav>
             <div className="sidebar-trust">
               <ShieldCheck size={17} />
@@ -656,7 +699,9 @@ export function Workspace() {
                 </span>
               </label>
             )}
-            {overview && active ? (
+            {ownerViewer && active ? (
+              <OwnerViewer organization={active} />
+            ) : overview && active ? (
               <Overview
                 organization={active}
                 navigate={(destination) => {
@@ -666,6 +711,7 @@ export function Workspace() {
                   setCleaning(destination === "cleaning");
                   setStays(destination === "stays");
                   setMaintenance(destination === "maintenance");
+                  setOwnerViewer(false);
                 }}
               />
             ) : maintenance && active ? (

@@ -113,3 +113,9 @@ Phase 4B can attach private evidence to stable job, job-item/observation and sub
 `apps/api/maintenance.ts` owns provider-neutral validation and `apps/api/adapters/maintenance.ts` owns D1 and private-storage translation. The HTTP adapter authenticates first, then resolves manager organization/location scope or the technician's active profile, location and exact assignment. The React workspace receives only scoped jobs.
 
 Maintenance jobs reference an existing asset, fixture or facility ID. Optimistic state transitions update the current record, while every action and evidence receipt appends attributable history. Technician submission and functional-test recording remain distinct from manager verification. R2 object keys are opaque and evidence delivery reauthorizes the parent job before reading the original.
+
+## Phase 5C Owner Viewer implementation
+
+`apps/api/adapters/owner-viewer.ts` owns the D1/private-storage read model for property-owner oversight. Viewer scope comes from active unit grants rather than organization membership or browser claims. Manager grant management reuses existing owner/admin/manager location scope, while viewer queries accept only the resolved unit IDs and bounded limits.
+
+The owner dashboard is a sanitized projection over existing portfolio, inventory, cleaning, stay, discrepancy and maintenance records. It does not create a parallel operational model. Evidence delivery reauthorizes the active grant and exposes only stored thumbnail/display variants for approved workflows; opaque R2 keys and originals remain private.

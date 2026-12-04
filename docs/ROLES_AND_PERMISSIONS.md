@@ -11,7 +11,7 @@ Authorization combines a capability, an organization membership and a resource s
 | Cleaning-company personnel | assigned jobs                 | same minimum job scope through an approved supplier relationship |
 | Maintenance                | assigned locations/items/work | view relevant history and record authorized service activity     |
 | Security                   | assigned locations/incidents  | view and record security-relevant operational events             |
-| Owner Viewer (future)      | explicitly shared properties  | read-only oversight of approved status, evidence and history     |
+| Owner Viewer               | explicitly granted apartments | read-only oversight of approved status, evidence and history     |
 
 Company and location roles do not automatically grant sensitive governance actions. Cleaner access expires or becomes read-only after the job window according to policy. Evidence access follows the underlying job, issue or location and the user’s action capability.
 
@@ -20,6 +20,16 @@ The current `Owner` role is the administrative organization owner and retains go
 Every list, count, export and object lookup applies the same scope rules. Parent access does not permit crossing organizations. Assignment changes are audited. Sensitive grants, ownership changes, bulk exports and destructive actions may require step-up or separate approval.
 
 Phase 3 must include negative tests for cross-organization access, unassigned locations, unassigned jobs, retired memberships, guessed IDs and scoped aggregate leakage.
+
+## Phase 5C enforcement
+
+- Owner Viewer is a separate Better Auth identity and workspace capability, not a renamed or reduced administrative `Owner` membership.
+- Active grants bind one verified viewer account to one organization and apartment. Several grants may cover several apartments, locations or organizations.
+- Owners, administrators and managers may grant or revoke only apartments inside their existing location scope. Viewers and operational field roles cannot manage grants.
+- Every viewer list, count, detail and evidence request resolves current active grants from D1. Revocation takes effect on the next request even when the authenticated session remains valid.
+- Viewer APIs expose sanitized operational projections only. They exclude guest identity, unnecessary worker identity, internal investigation notes, administrative settings and evidence object keys.
+- Owner Viewers cannot call portfolio, inventory, cleaning, stay, maintenance, membership or grant mutations. Evidence delivery is limited to authorized thumbnail/display derivatives; original downloads are not available.
+- A shared facility is disclosed only through an explicit service link to an authorized unit or its building. That relationship never reveals other served apartments.
 
 ## Phase 4A enforcement
 

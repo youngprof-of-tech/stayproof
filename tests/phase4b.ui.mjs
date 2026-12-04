@@ -118,7 +118,7 @@ const page = await context.newPage();
 await page.goto(`${origin}/?organization=${organizationId}`, {
   waitUntil: "networkidle",
 });
-await page.getByRole("button", { name: "Cleaning" }).click();
+await page.getByRole("button", { name: "Cleaning", exact: true }).click();
 await page.getByText("Photo Suite", { exact: true }).first().click();
 await page.getByRole("button", { name: "Start inspection" }).click();
 const pickers = page.locator('.photo-picker input[type="file"]');
@@ -169,7 +169,9 @@ const managerPage = await managerContext.newPage();
 await managerPage.goto(`${origin}/?organization=${organizationId}`, {
   waitUntil: "networkidle",
 });
-await managerPage.getByRole("button", { name: "Cleaning" }).click();
+await managerPage
+  .getByRole("button", { name: "Cleaning", exact: true })
+  .click();
 await managerPage.getByText("Photo Suite", { exact: true }).first().click();
 await managerPage
   .getByRole("heading", { name: "Before and after evidence" })

@@ -24,6 +24,7 @@ import { d1InspectionEvidence } from "./adapters/inspection-evidence";
 import { d1Stays } from "./adapters/stays";
 import { d1OperationalOverview } from "./adapters/overview";
 import { d1Maintenance } from "./adapters/maintenance";
+import { d1OwnerViewer } from "./adapters/owner-viewer";
 import {
   stayCreateInput,
   stayTransitionInput,
@@ -72,6 +73,7 @@ import {
   maintenanceWorkerInput,
   maintenanceWorkInput,
 } from "./maintenance";
+import { ownerViewerGrantInput } from "./owner-viewer";
 
 interface Env {
   DB: D1Database;
@@ -476,6 +478,132 @@ export default {
           { id: await organizations.create(session.user.id, input.data) },
           201,
         );
+      }
+      const ownerViewerEvidenceMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/owner-viewer\/evidence\/(cleaning|stay)\/([^/]+)\/(thumbnail|display)$/,
+      );
+      if (ownerViewerEvidenceMatch) {
+        if (request.method !== "GET")
+          return json({ error: "Method not allowed." }, 405);
+        const organizationId = decodeURIComponent(ownerViewerEvidenceMatch[1]);
+        const source = ownerViewerEvidenceMatch[2] as "cleaning" | "stay";
+        const evidenceId = decodeURIComponent(ownerViewerEvidenceMatch[3]);
+        const variant = ownerViewerEvidenceMatch[4] as "thumbnail" | "display";
+        const service = d1OwnerViewer(
+          env.DB,
+          r2PrivateStorage(env.EVIDENCE_BUCKET),
+        );
+        const access = await service.viewerAccess(
+          session.user.id,
+          organizationId,
+        );
+        if (!access) return json({ error: "Owner view not found." }, 404);
+        const object = await service.evidence(
+          access,
+          source,
+          evidenceId,
+          variant,
+        );
+        return object
+          ? new Response(object.body, {
+              headers: {
+                "Content-Type": object.contentType,
+                "Content-Disposition": "inline",
+                "Cache-Control": "private, no-store",
+                "X-Content-Type-Options": "nosniff",
+              },
+            })
+          : json({ error: "Evidence not found." }, 404);
+      }
+      const ownerViewerUnitMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/owner-viewer\/units\/([^/]+)$/,
+      );
+      if (ownerViewerUnitMatch) {
+        if (request.method !== "GET")
+          return json({ error: "Method not allowed." }, 405);
+        const organizationId = decodeURIComponent(ownerViewerUnitMatch[1]);
+        const unitId = decodeURIComponent(ownerViewerUnitMatch[2]);
+        const service = d1OwnerViewer(
+          env.DB,
+          r2PrivateStorage(env.EVIDENCE_BUCKET),
+        );
+        const access = await service.viewerAccess(
+          session.user.id,
+          organizationId,
+        );
+        if (!access) return json({ error: "Owner view not found." }, 404);
+        const value = await service.unit(access, unitId);
+        return value
+          ? json(value)
+          : json({ error: "Property not found." }, 404);
+      }
+      const ownerViewerGrantMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/owner-viewer\/grants(?:\/([^/]+)\/revoke)?$/,
+      );
+      if (ownerViewerGrantMatch) {
+        const organizationId = decodeURIComponent(ownerViewerGrantMatch[1]);
+        const grantId = ownerViewerGrantMatch[2]
+          ? decodeURIComponent(ownerViewerGrantMatch[2])
+          : null;
+        const service = d1OwnerViewer(
+          env.DB,
+          r2PrivateStorage(env.EVIDENCE_BUCKET),
+        );
+        const access = await service.managerAccess(
+          session.user.id,
+          organizationId,
+        );
+        if (!access)
+          return json({ error: "Owner access management not found." }, 404);
+        if (request.method === "GET" && !grantId) {
+          const [grants, units] = await Promise.all([
+            service.listGrants(access),
+            service.listManageableUnits(access),
+          ]);
+          return json({ grants, units });
+        }
+        if (request.method === "POST" && !grantId) {
+          const input = ownerViewerGrantInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!input.success)
+            return json({ error: "Check the viewer and properties." }, 400);
+          const result = await service.grant(access, input.data);
+          return result
+            ? json(result, 201)
+            : json(
+                {
+                  error:
+                    "Use an existing verified account without an operational role, and select properties in your scope.",
+                },
+                400,
+              );
+        }
+        if (request.method === "POST" && grantId) {
+          return (await service.revoke(access, grantId))
+            ? json({ revoked: true })
+            : json({ error: "Grant not found." }, 404);
+        }
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const ownerViewerDashboardMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/owner-viewer\/dashboard$/,
+      );
+      if (ownerViewerDashboardMatch) {
+        if (request.method !== "GET")
+          return json({ error: "Method not allowed." }, 405);
+        const organizationId = decodeURIComponent(ownerViewerDashboardMatch[1]);
+        const service = d1OwnerViewer(
+          env.DB,
+          r2PrivateStorage(env.EVIDENCE_BUCKET),
+        );
+        const access = await service.viewerAccess(
+          session.user.id,
+          organizationId,
+        );
+        return access
+          ? json(await service.dashboard(access))
+          : json({ error: "Owner view not found." }, 404);
       }
       // Phase 4C: only authorized owner/admin/manager identities can manage stays.
       const overviewMatch = path.match(

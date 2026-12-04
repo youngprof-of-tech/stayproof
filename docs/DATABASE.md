@@ -55,3 +55,7 @@ Composite tenant keys and queue indexes bound manager and cleaner queries. Stabl
 ## Phase 5B maintenance accountability
 
 Migration `0012_maintenance_accountability.sql` adds dedicated maintenance worker/location scope, asset-linked jobs, append-oriented job events, original private evidence metadata and idempotency keys. It is additive and preserves existing identity, portfolio, inventory, cleaning, stay and evidence rows. Current job state is versioned; history and evidence are separate records. Shared-facility service relationships remain in Phase 3B tables, so maintenance history points to one persistent facility identity.
+
+## Phase 5C Owner Viewer
+
+Migration `0013_owner_viewer.sql` adds unit-level Owner Viewer grants and append-oriented grant/revoke events. It does not modify the administrative membership role constraint. Active grants have a partial uniqueness rule per organization, viewer and unit; user-scope and unit-scope indexes keep authorization queries bounded. Revocation retains the grant row, actor and server time so access history is not erased.
