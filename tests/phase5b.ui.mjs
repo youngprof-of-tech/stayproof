@@ -94,6 +94,12 @@ for (const [width, height] of [
   await page
     .getByRole("heading", { name: "Asset and facility repairs" })
     .waitFor();
+  await page.getByRole("option", { name: "QA Television" }).waitFor();
+  assert.equal(
+    await page.getByText("filter is not a function", { exact: false }).count(),
+    0,
+    "Maintenance must consume the paginated inventory response without a runtime error",
+  );
   await page.getByText("QA Television", { exact: true }).waitFor();
   const overflow = await page.evaluate(
     () =>
