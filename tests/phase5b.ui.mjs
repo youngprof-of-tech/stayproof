@@ -90,11 +90,25 @@ for (const [width, height] of [
   await page.goto(`${origin}/?organization=${org}`, {
     waitUntil: "domcontentloaded",
   });
-  await page.getByRole("button", { name: "Maintenance", exact: true }).click();
+  if (width <= 700) {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "More destinations" })
+      .getByRole("button", { name: /Maintenance Faults/ })
+      .click();
+  } else {
+    await page
+      .getByRole("button", { name: "Maintenance", exact: true })
+      .click();
+  }
   await page
     .getByRole("heading", { name: "Asset and facility repairs" })
     .waitFor();
-  await page.getByRole("option", { name: "QA Television" }).waitFor();
+  await page
+    .locator('select[name="inventoryId"] option')
+    .filter({ hasText: "QA Television" })
+    .first()
+    .waitFor({ state: "attached" });
   assert.equal(
     await page.getByText("filter is not a function", { exact: false }).count(),
     0,

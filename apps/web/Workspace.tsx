@@ -9,15 +9,18 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
+  Menu,
   Package,
   Plus,
   UserRound,
   ShieldCheck,
   Wrench,
+  X,
 } from "lucide-react";
 import {
   useEffect,
   useId,
+  useRef,
   useState,
   type FormEvent,
   type InputHTMLAttributes,
@@ -44,6 +47,15 @@ type AuthView =
   | "reset-sent"
   | "reset-complete"
   | "verified";
+
+type WorkspaceDestination =
+  | "overview"
+  | "properties"
+  | "inventory"
+  | "stays"
+  | "cleaning"
+  | "maintenance"
+  | "owner-access";
 
 async function api<T>(path: string, data?: object): Promise<T> {
   const response = await fetch(
@@ -123,9 +135,76 @@ export function Workspace() {
   const [stays, setStays] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
   const [ownerViewer, setOwnerViewer] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const moreDialogRef = useRef<HTMLDivElement>(null);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
+
+  const destination: WorkspaceDestination = ownerViewer
+    ? "owner-access"
+    : maintenance
+      ? "maintenance"
+      : stays
+        ? "stays"
+        : cleaning
+          ? "cleaning"
+          : inventory
+            ? "inventory"
+            : properties
+              ? "properties"
+              : "overview";
+
+  function navigate(destination: WorkspaceDestination) {
+    setOverview(destination === "overview");
+    setProperties(destination === "properties");
+    setInventory(destination === "inventory");
+    setStays(destination === "stays");
+    setCleaning(destination === "cleaning");
+    setMaintenance(destination === "maintenance");
+    setOwnerViewer(destination === "owner-access");
+    setMoreOpen(false);
+  }
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const dialog = moreDialogRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    requestAnimationFrame(() =>
+      dialog?.querySelector<HTMLElement>("button")?.focus(),
+    );
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMoreOpen(false);
+        requestAnimationFrame(() => moreButtonRef.current?.focus());
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const controls = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (!controls.length) return;
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [moreOpen]);
 
   async function choose(id: string) {
     const organization = await api<Membership>(
@@ -142,6 +221,7 @@ export function Workspace() {
     setStays(false);
     setMaintenance(organization.role === "maintenance");
     setOwnerViewer(organization.role === "owner_viewer");
+    setMoreOpen(false);
     history.replaceState(null, "", "?organization=" + encodeURIComponent(id));
   }
   async function refresh(
@@ -505,44 +585,23 @@ export function Workspace() {
                 ) && (
                   <>
                     <button
-                      className={overview ? "active" : ""}
-                      onClick={() => {
-                        setOverview(true);
-                        setProperties(false);
-                        setInventory(false);
-                        setCleaning(false);
-                        setStays(false);
-                        setMaintenance(false);
-                        setOwnerViewer(false);
-                      }}
+                      className={`nav-primary ${overview ? "active" : ""}`}
+                      aria-current={overview ? "page" : undefined}
+                      onClick={() => navigate("overview")}
                     >
                       <LayoutDashboard size={18} /> Overview
                     </button>
                     <button
-                      className={properties ? "active" : ""}
-                      onClick={() => {
-                        setOverview(false);
-                        setProperties(true);
-                        setInventory(false);
-                        setCleaning(false);
-                        setStays(false);
-                        setMaintenance(false);
-                        setOwnerViewer(false);
-                      }}
+                      className={`nav-primary ${properties ? "active" : ""}`}
+                      aria-current={properties ? "page" : undefined}
+                      onClick={() => navigate("properties")}
                     >
                       <Building2 size={18} /> Properties
                     </button>
                     <button
-                      className={inventory ? "active" : ""}
-                      onClick={() => {
-                        setOverview(false);
-                        setInventory(true);
-                        setProperties(false);
-                        setCleaning(false);
-                        setStays(false);
-                        setMaintenance(false);
-                        setOwnerViewer(false);
-                      }}
+                      className={`nav-secondary ${inventory ? "active" : ""}`}
+                      aria-current={inventory ? "page" : undefined}
+                      onClick={() => navigate("inventory")}
                     >
                       <Package size={18} /> Inventory
                     </button>
@@ -553,33 +612,21 @@ export function Workspace() {
                   active.role,
                 ) && (
                   <button
-                    className={stays ? "active" : ""}
-                    onClick={() => {
-                      setOverview(false);
-                      setStays(true);
-                      setCleaning(false);
-                      setProperties(false);
-                      setInventory(false);
-                      setMaintenance(false);
-                      setOwnerViewer(false);
-                    }}
+                    className={`nav-primary ${stays ? "active" : ""}`}
+                    aria-current={stays ? "page" : undefined}
+                    onClick={() => navigate("stays")}
                   >
-                    <CalendarDays size={18} /> Stays & Issues
+                    <CalendarDays size={18} />
+                    <span className="nav-label-wide">Stays &amp; Issues</span>
+                    <span className="nav-label-compact">Stays</span>
                   </button>
                 )}
               {active?.role !== "maintenance" &&
                 active?.role !== "owner_viewer" && (
                   <button
-                    className={cleaning ? "active" : ""}
-                    onClick={() => {
-                      setOverview(false);
-                      setCleaning(true);
-                      setStays(false);
-                      setProperties(false);
-                      setInventory(false);
-                      setMaintenance(false);
-                      setOwnerViewer(false);
-                    }}
+                    className={`nav-primary ${cleaning ? "active" : ""}`}
+                    aria-current={cleaning ? "page" : undefined}
+                    onClick={() => navigate("cleaning")}
                   >
                     <ClipboardCheck size={18} /> Cleaning
                   </button>
@@ -587,22 +634,19 @@ export function Workspace() {
               {active?.role !== "cleaner" &&
                 active?.role !== "owner_viewer" && (
                   <button
-                    className={maintenance ? "active" : ""}
-                    onClick={() => {
-                      setOverview(false);
-                      setMaintenance(true);
-                      setCleaning(false);
-                      setStays(false);
-                      setProperties(false);
-                      setInventory(false);
-                      setOwnerViewer(false);
-                    }}
+                    className={`nav-secondary ${maintenance ? "active" : ""}`}
+                    aria-current={maintenance ? "page" : undefined}
+                    onClick={() => navigate("maintenance")}
                   >
                     <Wrench size={18} /> Maintenance
                   </button>
                 )}
               {active?.role === "owner_viewer" && (
-                <button className="active" onClick={() => setOwnerViewer(true)}>
+                <button
+                  className="active"
+                  aria-current="page"
+                  onClick={() => setOwnerViewer(true)}
+                >
                   <Eye size={18} /> Owner overview
                 </button>
               )}
@@ -611,18 +655,32 @@ export function Workspace() {
                   active.role,
                 ) && (
                   <button
-                    className={ownerViewer ? "active" : ""}
-                    onClick={() => {
-                      setOwnerViewer(true);
-                      setOverview(false);
-                      setProperties(false);
-                      setInventory(false);
-                      setCleaning(false);
-                      setStays(false);
-                      setMaintenance(false);
-                    }}
+                    className={`nav-secondary ${ownerViewer ? "active" : ""}`}
+                    aria-current={ownerViewer ? "page" : undefined}
+                    onClick={() => navigate("owner-access")}
                   >
                     <Eye size={18} /> Owner access
+                  </button>
+                )}
+              {active &&
+                !["cleaner", "maintenance", "owner_viewer"].includes(
+                  active.role,
+                ) && (
+                  <button
+                    ref={moreButtonRef}
+                    className={`mobile-more-trigger ${["inventory", "maintenance", "owner-access"].includes(destination) ? "active" : ""}`}
+                    aria-current={
+                      ["inventory", "maintenance", "owner-access"].includes(
+                        destination,
+                      )
+                        ? "page"
+                        : undefined
+                    }
+                    aria-expanded={moreOpen}
+                    aria-controls="mobile-more-menu"
+                    onClick={() => setMoreOpen(true)}
+                  >
+                    <Menu size={18} /> More
                   </button>
                 )}
             </nav>
@@ -633,6 +691,80 @@ export function Workspace() {
               </span>
             </div>
           </aside>
+          {moreOpen && (
+            <div
+              className="mobile-more-backdrop"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) {
+                  setMoreOpen(false);
+                  requestAnimationFrame(() => moreButtonRef.current?.focus());
+                }
+              }}
+            >
+              <div
+                ref={moreDialogRef}
+                id="mobile-more-menu"
+                className="mobile-more-sheet"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="mobile-more-title"
+              >
+                <header>
+                  <div>
+                    <p className="eyebrow">Workspace navigation</p>
+                    <h3 id="mobile-more-title">More destinations</h3>
+                  </div>
+                  <button
+                    className="mobile-more-close"
+                    aria-label="Close more destinations"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      requestAnimationFrame(() =>
+                        moreButtonRef.current?.focus(),
+                      );
+                    }}
+                  >
+                    <X size={20} />
+                  </button>
+                </header>
+                <div className="mobile-more-options">
+                  <button
+                    className={inventory ? "active" : ""}
+                    aria-current={inventory ? "page" : undefined}
+                    onClick={() => navigate("inventory")}
+                  >
+                    <Package size={21} />
+                    <span>
+                      <strong>Inventory</strong>
+                      <small>Assets, fixtures and facilities</small>
+                    </span>
+                  </button>
+                  <button
+                    className={maintenance ? "active" : ""}
+                    aria-current={maintenance ? "page" : undefined}
+                    onClick={() => navigate("maintenance")}
+                  >
+                    <Wrench size={21} />
+                    <span>
+                      <strong>Maintenance</strong>
+                      <small>Faults, repairs and verification</small>
+                    </span>
+                  </button>
+                  <button
+                    className={ownerViewer ? "active" : ""}
+                    aria-current={ownerViewer ? "page" : undefined}
+                    onClick={() => navigate("owner-access")}
+                  >
+                    <Eye size={21} />
+                    <span>
+                      <strong>Owner Access</strong>
+                      <small>Read-only property oversight</small>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="dashboard-main">
             <div className="workspace-heading">
               <div>
@@ -705,13 +837,7 @@ export function Workspace() {
               <Overview
                 organization={active}
                 navigate={(destination) => {
-                  setOverview(false);
-                  setProperties(destination === "properties");
-                  setInventory(destination === "inventory");
-                  setCleaning(destination === "cleaning");
-                  setStays(destination === "stays");
-                  setMaintenance(destination === "maintenance");
-                  setOwnerViewer(false);
+                  navigate(destination);
                 }}
               />
             ) : maintenance && active ? (
