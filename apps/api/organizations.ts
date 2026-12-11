@@ -14,6 +14,7 @@ export const roles = [
   "cleaner",
   "maintenance",
   "security",
+  "owner_viewer",
 ] as const;
 export type Role = (typeof roles)[number];
 export type BusinessInput = z.infer<typeof businessInput>;

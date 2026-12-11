@@ -83,19 +83,19 @@ export function Maintenance({ organization }: { organization: Membership }) {
     setLoading(true);
     setError("");
     try {
-      const [jobRows, workerRows, inventoryRows] = await Promise.all([
+      const [jobRows, workerRows, inventoryResponse] = await Promise.all([
         request<Job[]>(`${base}/maintenance-jobs`),
         technician
           ? Promise.resolve([])
           : request<Worker[]>(`${base}/maintenance-workers`),
         technician
-          ? Promise.resolve([])
-          : request<Inventory[]>(`${base}/inventory?status=active`),
+          ? Promise.resolve({ items: [] as Inventory[] })
+          : request<{ items: Inventory[] }>(`${base}/inventory?status=active`),
       ]);
       setJobs(jobRows);
       setWorkers(workerRows);
       setInventory(
-        inventoryRows.filter((item) =>
+        inventoryResponse.items.filter((item) =>
           ["asset", "fixture", "facility"].includes(item.kind),
         ),
       );

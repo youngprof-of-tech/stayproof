@@ -127,7 +127,7 @@ for (const actor of [
     await page.goto(`${origin}/?organization=${organizationId}`, {
       waitUntil: "networkidle",
     });
-    await page.getByRole("button", { name: "Cleaning" }).click();
+    await page.getByRole("button", { name: "Cleaning", exact: true }).click();
     await page
       .getByRole("heading", {
         name:
@@ -167,7 +167,9 @@ const offlinePage = await offlineContext.newPage();
 await offlinePage.goto(`${origin}/?organization=${organizationId}`, {
   waitUntil: "networkidle",
 });
-await offlinePage.getByRole("button", { name: "Cleaning" }).click();
+await offlinePage
+  .getByRole("button", { name: "Cleaning", exact: true })
+  .click();
 await offlinePage
   .locator(".job-list > button")
   .filter({ hasText: "Suite 4" })

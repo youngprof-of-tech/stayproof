@@ -146,22 +146,28 @@ try {
         const propertiesTab = mobileNavigation.find(
           ({ label }) => label === "Properties",
         );
-        const inventoryTab = mobileNavigation.find(
-          ({ label }) => label === "Inventory",
-        );
+        const moreTab = mobileNavigation.find(({ label }) => label === "More");
         assert.ok(propertiesTab, "mobile Properties tab is missing");
-        assert.ok(inventoryTab, "mobile Inventory tab is missing");
+        assert.ok(moreTab, "mobile More tab is missing");
         assert.ok(propertiesTab.fontSize >= 11, "Properties label is hidden");
-        assert.ok(inventoryTab.fontSize >= 11, "Inventory label is hidden");
+        assert.ok(moreTab.fontSize >= 10, "More label is hidden");
         assert.ok(
-          Math.abs(propertiesTab.top - inventoryTab.top) < 2,
+          Math.abs(propertiesTab.top - moreTab.top) < 2,
           "mobile workspace tabs are not in one horizontal row",
         );
-        assert.ok(propertiesTab.left >= 0 && inventoryTab.right <= width);
+        assert.ok(propertiesTab.left >= 0 && moreTab.right <= width);
+        await workspaceNavigation
+          .getByRole("button", { name: "More", exact: true })
+          .click();
+        await current
+          .getByRole("dialog", { name: "More destinations" })
+          .getByRole("button", { name: /Inventory Assets/ })
+          .click();
+      } else {
+        await current
+          .getByRole("button", { name: "Inventory", exact: true })
+          .click();
       }
-      await current
-        .getByRole("button", { name: "Inventory", exact: true })
-        .click();
       await current.getByText("PlayStation 5", { exact: true }).waitFor();
       assert.equal(
         await current
@@ -192,7 +198,11 @@ try {
   });
   const mobile = await interaction.newPage();
   await mobile.goto(origin, { waitUntil: "domcontentloaded" });
-  await mobile.getByRole("button", { name: "Inventory", exact: true }).click();
+  await mobile.getByRole("button", { name: "More", exact: true }).click();
+  await mobile
+    .getByRole("dialog", { name: "More destinations" })
+    .getByRole("button", { name: /Inventory Assets/ })
+    .click();
   await mobile.getByRole("button", { name: /PlayStation 5/ }).click();
   await mobile.getByText("Stable record ID").waitFor();
   await mobile.getByRole("button", { name: "Edit", exact: true }).click();
