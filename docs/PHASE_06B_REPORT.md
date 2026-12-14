@@ -1,81 +1,86 @@
-# Phase 6B readiness report
+# Phase 6B implementation report
 
 Date: 2026-12-14  
-Branch: `phase-6a/team-invitations`  
-Reviewed commit: `15eaba1664ac2441dd6ab6dfac69ddaf4274343b`  
-Staging Worker: `stayproof-staging`  
-Recorded Worker version: `9125d1c9-c512-4319-ab0a-3abc3509204f`
+Branch: `phase-6b/evidence-privacy-export`
+Base: Phase 6A.1 commit `bcc714ef2782437316a8178a4f4d7c2ca536ffee`
 
-## Decision
+## Status separation
 
-Phase 6B implementation is blocked and was not started. The approved specification requires Phase 6A operational acceptance first. Repository records, staging configuration and GitHub checks confirm that code validation is green, but verified external email delivery, authenticated multi-role staging acceptance and product-owner acceptance remain incomplete. No Phase 6B branch, migration, report generator, retention job, storage object or deployment was created.
+| Milestone                    | Status                                        |
+| ---------------------------- | --------------------------------------------- |
+| Implemented                  | Complete locally                              |
+| Locally validated            | Complete                                      |
+| CI validated                 | Pending branch push and GitHub Actions        |
+| Staging deployed             | Not yet deployed                              |
+| Authenticated staging tested | Pending; external invitations remain disabled |
+| Product-owner accepted       | Pending                                       |
+| Production                   | Blocked until Phase 7A                        |
 
-## Evidence reviewed
+The revised authorization permits Phase 6B development without an owned email domain. The local captured inbox exercised verification, recovery and team invitations with `LOCAL_AUTH_FAST_PATH=false`. Staging continues to use the Resend test sender and must keep external invitation delivery disabled. Domain acquisition, real delivery, authenticated staging acceptance and commercial approval are Phase 7A gates.
 
-- Phase 6A.1 completion report, release checklist, roadmap and security policy;
-- current branch and remote head at `15eaba1664ac2441dd6ab6dfac69ddaf4274343b`;
-- PR #22 GitHub validation, Phase 4C and security-integration checks, all successful;
-- staging Worker variables, secret names and deployment record;
-- authentication email and invitation enablement logic;
-- the Phase 6A.1 deployment and preserved D1 record counts.
+## Architecture and implementation
 
-The staging Worker has `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `TURNSTILE_SECRET_KEY` secrets. It uses `AUTH_EMAIL_FROM="StayProof <onboarding@resend.dev>"`. `INVITATION_EMAIL_ENABLED` is absent. The application therefore correctly refuses arbitrary-recipient staff invitations. A configured API key proves neither domain ownership nor inbox delivery.
+Migration `0017_evidence_privacy_reports.sql` is additive. It introduces immutable report snapshots, report access events, configurable retention policy records, preservation holds, lifecycle requests and append-oriented lifecycle events. Applied migrations are unchanged and automatic deletion is constrained to disabled.
 
-## Mandatory actions to close Phase 6A
+`apps/api/adapters/reports.ts` reuses existing cleaning, guest inspection, discrepancy, maintenance, inventory and private-evidence records. It builds a canonical JSON manifest, computes SHA-256 digests for the manifest and PDF, creates a bounded A4 PDF with StayProof branding and page numbering, embeds authorized JPEG/PNG evidence when present, stores the PDF under a private random R2 key and stores only metadata in D1. PDF generation uses `pdf-lib` inside the Worker; no browser renderer or paid rendering service is required.
 
-### 1. Provide an owned sending domain
+Snapshots do not silently change. A later operational correction produces a new report; the prior manifest and PDF remain versioned historical records. Digests detect byte changes but are not proof of authenticity, legal admissibility or physical condition.
 
-The `workers.dev` hostname cannot serve as the owned email-sending identity. The product owner must obtain or provide a domain they control, add it to Resend, and publish the exact SPF/DKIM records supplied by Resend in the authoritative DNS zone. Add a DMARC policy appropriate to the approved mail program. Wait until Resend reports the domain verified.
+Supported reports are guest condition verification, cleaning accountability, maintenance and repair, and discrepancy/investigation. Reports distinguish trusted server times from device-reported times, preserve neutral findings and include a non-attribution statement. Missing or unsupported evidence is labelled rather than fabricated.
 
-Then update staging only:
+## Authorization and privacy
 
-1. Set `AUTH_EMAIL_FROM` to a sender on the verified domain, for example `StayProof <accounts@owned-domain.example>`.
-2. Keep `RESEND_API_KEY` in Cloudflare Workers secrets; never place it in source or a `VITE_` variable.
-3. Retain `BETTER_AUTH_URL=https://stayproof-staging.stayproof-ng.workers.dev`.
-4. Send account verification, resend-verification and password-recovery messages to authorized synthetic inboxes and record provider acceptance plus actual inbox receipt and link completion.
-5. Only after those tests pass, set `INVITATION_EMAIL_ENABLED=true` and test invitation and invitation-resend delivery.
-6. Record bounce, complaint, expiry, replay and wrong-recipient behavior. Do not call provider acceptance “delivery.”
+Owner, administrator and authorized managers may generate reports within current organization/location scope. Owner Viewers may list, inspect and download ready snapshots only for apartments with a current grant. The server rechecks access on every request; revocation takes effect on the next request through an existing session. Cleaners, technicians and outsiders cannot use the unrestricted report API. Report IDs and private R2 keys do not bypass authorization, and storage keys are removed from public manifests.
 
-Changing these staging variables and sending email requires the product owner's domain/DNS access, authorized recipient addresses and explicit execution approval. None was inferred by this review.
+Generation is idempotent per actor/key, limited to 20 reports per hour, bounded to 100 source/list records, at most 12 embedded images and a 10 MiB PDF. Downloads are private no-store attachments with `nosniff` and no-index headers. External public sharing was deferred.
 
-### 2. Supply authorized synthetic identities
+The UI integrates reports into the operational overview and Owner Viewer workspace without adding a primary navigation destination. It provides source selection, generation/loading/error states, snapshot history and authenticated downloads.
 
-Use separate verified synthetic accounts for an organization administrator/manager, Cleaner, Maintenance technician and Property Owner Viewer. Do not share credentials or reuse the sole manager account for role testing. Seed only synthetic apartments, jobs, repairs and evidence.
+## Retention and controlled deletion
 
-Record the following live journeys:
+Authorized managers can record category-specific retention periods, but no period is enabled automatically. Preservation holds cause lifecycle requests to remain `held`. Review, restriction and deletion requests are attributable and idempotent. No endpoint or scheduled job deletes R2 objects or evidence rows; destructive execution remains disabled until the product owner approves policy, privacy/legal review and backup-expiry handling.
 
-- manager dashboard counts and organization-wide access;
-- Cleaner invitation, exact location grant, assigned cleaning work and private evidence;
-- Maintenance invitation, assigned repair, submission and independent manager verification;
-- Owner Viewer invitation, apartment-limited read-only projections and evidence restrictions;
-- location-scope removal and staff deactivation taking effect through an existing session;
-- private evidence denial after cleaner access revocation, including direct API and idempotent retry attempts;
-- cross-organization and cross-location denial;
-- mobile behavior at 320, 360, 375, 390 and 430 pixels and desktop behavior at 768, 1024 and 1440 pixels.
+## Validation results
 
-Location Manager invitations remain explicitly deferred. They must not be represented as supported.
+- TypeScript, ESLint, formatting, frontend build and Worker dry-run build passed.
+- Core tests: 17/17 passed.
+- Phase 2, 3A, 3B, 4A, 4B, 4C, 5A, 5B and 5C regressions passed.
+- Phase 6A invitation/security passed in fast local mode and full captured-email mode.
+- Phase 2B verification/recovery with the fast path disabled passed.
+- Phase 6B API/security suite passed.
+- Fresh D1 applied all 17 migrations and `PRAGMA foreign_key_check` returned no rows.
+- Existing local D1 upgraded through migration 0017 without reset.
+- Responsive UI passed at 320, 360, 375, 390, 430, 768, 1024 and 1440 pixels with no overflow and a 44px generation control.
 
-### 3. Record human acceptance
+The Phase 6B suite generated all four report types from synthetic records, checked `%PDF` output and SHA-256 digests, replayed idempotent generation, denied outsider/cleaner access, verified Owner Viewer access and immediate post-revocation denial, and proved that an active hold changes a deletion request to `held` while automatic deletion remains false.
 
-The product owner must personally confirm or reject Phase 5A dashboard, Phase 5B maintenance, Phase 5C Owner Viewer and Phase 6A invitation/access journeys. Automated tests and this review cannot mark that acceptance complete.
+## Performance and cost observations
 
-## Safe Phase 6B preparation
+Local synthetic PDFs without large photographs were approximately 2.5 KiB. Observed report requests were generally about 0.1–0.5 seconds after setup; this is development evidence, not a capacity claim. Each new snapshot writes one PDF to R2 and D1 metadata/events, while downloads read one private object. Image-heavy load and memory testing remains a Phase 7A gate.
 
-The approved roadmap now places evidence privacy, retention and export in Phase 6B, followed by QR verification in Phase 6C. When the gate opens, implementation must begin with an audit of existing evidence identities, private R2 variants, operational records and role projections. It must reuse those records instead of creating a parallel evidence system.
+Synthetic sample PDFs are `docs/qa/phase6b-sample-{cleaning,guest_condition,maintenance,investigation}.pdf`. Responsive screenshots are `docs/qa/phase6b-reports-{width}.png`.
 
-No retention period has been approved. Automatic destructive deletion must remain disabled. Product-owner and legal/privacy review will be required for category-specific periods, investigation/legal holds, deletion approval, backup expiry and generated reports containing later-deleted evidence. Technical controls must not be described as legal compliance or proof of liability.
+## Remaining limitations and decisions
 
-## Status
+- CI, staging backup/migration/deployment and live verification remain pending at this point in the report.
+- WebP is referenced in immutable metadata but not embedded by `pdf-lib`; JPEG and PNG are embedded.
+- Automatic deletion, hold release, deletion approval/execution, report withdrawal/expiry actions and external sharing links remain unavailable by design.
+- Retention periods, privacy request procedures, hold authority, backup expiry and report handling after source deletion require product-owner and qualified legal/privacy approval.
+- Technical safeguards are not a Nigeria Data Protection Act compliance opinion.
+- Real Resend delivery remains non-operational until Phase 7A domain configuration.
 
-| Gate                                                              | Result                 |
-| ----------------------------------------------------------------- | ---------------------- |
-| Phase 6A.1 implementation and automated security checks           | Passed                 |
-| Phase 6A.1 staging deployment                                     | Passed                 |
-| Owned verified Resend sending domain                              | Blocked                |
-| Real verification/recovery/invitation delivery                    | Blocked                |
-| Authenticated Cleaner/Maintenance/Owner Viewer staging acceptance | Blocked                |
-| Phase 5A/5B/5C/6A product-owner acceptance                        | Pending                |
-| Phase 6B implementation                                           | Not started            |
-| Phase 6B tests and deployment                                     | Not run / not deployed |
+## Acceptance checklist
 
-Phase 6B may begin only after the blocked operational gates have actual recorded results. This report does not authorize production deployment, destructive retention, Phase 6C implementation or a merge to master.
+- [x] Four report types generated from synthetic application records.
+- [x] Immutable manifest, PDF digest and private storage.
+- [x] Current authorization and immediate revocation checks.
+- [x] Retention configuration, holds and lifecycle history.
+- [x] Destructive deletion disabled.
+- [x] Local, migration, security, cumulative and responsive tests passed.
+- [ ] GitHub Actions passed on the Phase 6B branch.
+- [ ] Safe staging backup, migration and deployment completed.
+- [ ] Authenticated staging report workflows tested.
+- [ ] Product-owner acceptance recorded.
+- [ ] Phase 7A email/domain, privacy/legal and commercial gates completed.
+
+Phase 6C QR asset verification is next in the approved roadmap, but it must not begin until Phase 6B is reviewed and accepted.

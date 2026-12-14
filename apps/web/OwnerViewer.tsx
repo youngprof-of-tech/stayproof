@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Membership } from "../api/organizations";
+import { Reports } from "./Reports";
 
 type Row = Record<string, string | number | null>;
 type Dashboard = {
@@ -661,6 +662,7 @@ export function OwnerViewer({ organization }: { organization: Membership }) {
             Updated {time(dashboard.generatedAt)} · Counts reflect only your
             current property grants.
           </p>
+          <Reports organization={organization} />
         </>
       ) : null}
     </section>

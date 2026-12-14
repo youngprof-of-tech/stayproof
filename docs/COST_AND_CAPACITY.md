@@ -16,3 +16,7 @@ Track API peaks, D1 rows/writes/latency, storage growth, processing failures, eg
 - Add indexes and projections from measured demand.
 
 Before 5,000 users, load-test scoped lists, job queues and migration time. Before evidence production, test concurrency, processing recovery and storage budget. Before 20,000 users, revisit write contention, hot organizations, projection lag, backup time and PostgreSQL migration triggers.
+
+# Phase 6B report cost boundary
+
+Each new snapshot adds one private R2 PDF plus bounded D1 metadata/events; a download adds one R2 read. Idempotency avoids repeat writes. Generation is limited to 20 reports per actor/hour, 12 embedded images and 10 MiB output. Local text-dominant samples were about 2.5 KiB and generally generated in roughly 0.1–0.5 seconds, but representative image-heavy CPU, memory, concurrency and storage testing remains a Phase 7A gate. No 5,000/20,000-user capacity claim is inferred from these local measurements.

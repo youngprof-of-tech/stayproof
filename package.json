@@ -42,12 +42,15 @@
     "test:phase5c:ui": "node tests/phase5c.ui.mjs",
     "test:navigation:ui": "node tests/navigation.ui.mjs",
     "test:phase6a": "node --test tests/phase6a.smoke.mjs",
-    "test:phase6a:ui": "node tests/phase6a.ui.mjs"
+    "test:phase6a:ui": "node tests/phase6a.ui.mjs",
+    "test:phase6b": "node --test tests/phase6b.smoke.mjs",
+    "test:phase6b:ui": "node tests/phase6b.ui.mjs"
   },
   "dependencies": {
     "better-auth": "1.7.25",
     "drizzle-orm": "^0.45.0",
     "lucide-react": "^0.468.0",
+    "pdf-lib": "^1.17.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "zod": "^4.6.7"

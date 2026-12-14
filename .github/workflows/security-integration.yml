@@ -11,10 +11,12 @@ on:
       - "tests/phase5b.smoke.mjs"
       - "tests/phase5c.smoke.mjs"
       - "tests/phase6a.smoke.mjs"
+      - "tests/phase6b.smoke.mjs"
       - ".github/workflows/security-integration.yml"
   push:
     branches:
       - phase-6a/team-invitations
+      - phase-6b/evidence-privacy-export
 
 permissions:
   contents: read
@@ -67,6 +69,7 @@ jobs:
           npm run test:phase5b
           npm run test:phase5c
           npm run test:phase6a
+          npm run test:phase6b
       - name: Shutdown isolated Worker
         if: always()
         run: |

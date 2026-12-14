@@ -71,3 +71,7 @@ Migration `0015_team_access_security.sql` adds durable cleaner/location grants, 
 The migration is additive and indexed by organization, user and active location. Fresh installation through migration 0015 and upgrade from migration 0014 both pass `PRAGMA foreign_key_check`. Rollback is operational: redeploy the preceding Worker and restore the verified pre-migration D1 backup if required; the new tables and nullable column are not destructively removed in place.
 
 Migration `0016_invitation_token_transitions.sql` adds a durable, unique transition claim for each invitation token and action window. Acceptance, resend and revocation must claim the current token before changing invitation state. A short resend-window claim additionally makes concurrent resend requests deterministic even when one request observes the token produced by another. The table is additive, contains no raw bearer tokens and does not alter existing invitations or memberships.
+
+## Phase 6B evidence lifecycle and reports
+
+Migration `0017_evidence_privacy_reports.sql` adds immutable report snapshots/access events plus retention policies, preservation holds and lifecycle request/event histories. A snapshot stores a canonical manifest and digests in D1 while the PDF stays in private R2. Existing evidence rows and object keys are reused by reference and never rewritten. Automatic deletion is database-constrained to disabled pending policy approval.

@@ -108,6 +108,12 @@ Checklist template versions are immutable item sets. A job stores the selected v
 
 Phase 4B can attach private evidence to stable job, job-item/observation and submission identities without replacing inventory or changing this lifecycle. Phase 4A deliberately contains no file input or storage binding.
 
+## Phase 6B report and lifecycle boundary
+
+The Worker report adapter queries existing domain tables, creates a canonical immutable manifest and renders a bounded PDF with `pdf-lib`. D1 holds report identity, authorization scope, digests and events; private R2 holds the PDF. No public object URL or rendering service is introduced. The storage port remains provider-neutral, and report/lifecycle business rules do not depend on Cloudflare request objects.
+
+Retention policies, holds and lifecycle requests are control-plane records. Destructive execution is intentionally absent, allowing later PostgreSQL/alternative-storage implementations to preserve the same review and idempotency contracts.
+
 ## Phase 5B maintenance implementation
 
 `apps/api/maintenance.ts` owns provider-neutral validation and `apps/api/adapters/maintenance.ts` owns D1 and private-storage translation. The HTTP adapter authenticates first, then resolves manager organization/location scope or the technician's active profile, location and exact assignment. The React workspace receives only scoped jobs.
