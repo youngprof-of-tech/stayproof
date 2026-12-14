@@ -12,11 +12,14 @@ on:
       - "tests/phase5c.smoke.mjs"
       - "tests/phase6a.smoke.mjs"
       - "tests/phase6b.smoke.mjs"
+      - "tests/phase6c.smoke.mjs"
+      - "tests/phase6c-bulk.mjs"
       - ".github/workflows/security-integration.yml"
   push:
     branches:
       - phase-6a/team-invitations
       - phase-6b/evidence-privacy-export
+      - phase-6c/qr-asset-verification
 
 permissions:
   contents: read
@@ -28,7 +31,7 @@ concurrency:
 jobs:
   security-integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,6 +73,8 @@ jobs:
           npm run test:phase5c
           npm run test:phase6a
           npm run test:phase6b
+          npm run test:phase6c
+          npm run test:phase6c:bulk
       - name: Shutdown isolated Worker
         if: always()
         run: |

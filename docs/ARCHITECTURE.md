@@ -135,3 +135,7 @@ Bearer secrets use 256 bits of Web Crypto randomness. D1 stores only their SHA-2
 Phase 6A.1 makes every role-provisioning statement depend on the same accepted guard row and revalidates live recipient, resource and inviter authority at acceptance time. Cleaner location authorization lives in `cleaner_location_access`; cleaning reads and assignments require both an active profile and active location access. Team queries apply manager scope in SQL before aggregation, ordering and limits. `staff_access_events` records append-oriented scope and deactivation changes without deleting operational history.
 
 These rules remain in provider-neutral service contracts. The D1 adapter implements the conditional SQL guard; a future PostgreSQL adapter can preserve the same contract with a database transaction and row locking. Secure Location Manager invitations remain deferred because the current organization-membership model cannot atomically create a restricted manager without a transient broad membership.
+
+## QR physical identity boundary
+
+QR generation and decoding remain provider-neutral application functions. The browser creates and decodes images locally with open-source libraries; the Worker authorizes opaque-token resolution and records observations in D1. Printed `SPQ1` payloads are hostname-independent, so a custom domain, PostgreSQL migration or alternative hosting provider does not require replacing labels. Future BLE devices associate with the same permanent inventory record rather than replacing QR or inventory identity.

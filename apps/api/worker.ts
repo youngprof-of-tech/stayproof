@@ -27,6 +27,7 @@ import { d1Maintenance } from "./adapters/maintenance";
 import { d1OwnerViewer } from "./adapters/owner-viewer";
 import { d1TeamInvitations } from "./adapters/team-invitations";
 import { d1Reports } from "./adapters/reports";
+import { d1Qr } from "./adapters/qr";
 import {
   stayCreateInput,
   stayTransitionInput,
@@ -88,6 +89,14 @@ import {
   reportGenerationInput,
   retentionPolicyInput,
 } from "./reports";
+import {
+  qrGenerateInput,
+  qrLifecycleInput,
+  qrLookupInput,
+  qrRequirementInput,
+  qrReviewInput,
+  qrVerificationInput,
+} from "./qr";
 
 interface Env {
   DB: D1Database;
@@ -1698,6 +1707,142 @@ export default {
                   409,
                 );
           }
+        }
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const qrMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/qr(?:\/(lookup|verifications|labels|context))?(?:\/([^/]+))?(?:\/(history|lifecycle|requirements|review))?$/,
+      );
+      if (qrMatch) {
+        const organizationId = decodeURIComponent(qrMatch[1]);
+        const resource = qrMatch[2] ?? null;
+        const resourceId = qrMatch[3] ? decodeURIComponent(qrMatch[3]) : null;
+        const action = qrMatch[4] ?? null;
+        const qr = d1Qr(env.DB);
+        const scope = await qr.access(session.user.id, organizationId);
+        if (!scope)
+          return json({ error: "Asset verification not found." }, 404);
+        const body =
+          request.method === "POST"
+            ? await request.json().catch(() => null)
+            : null;
+        if (request.method === "GET" && resource === "context") {
+          const query = new URL(request.url).searchParams;
+          const contextType = query.get("type");
+          const contextId = query.get("id");
+          if (
+            !contextId ||
+            !["cleaning_job", "stay_inspection", "maintenance_job"].includes(
+              contextType ?? "",
+            )
+          )
+            return json({ error: "Check the verification context." }, 400);
+          const value = await qr.contextAssets(
+            scope,
+            contextType as
+              "cleaning_job" | "stay_inspection" | "maintenance_job",
+            contextId,
+          );
+          return value
+            ? json({ items: value })
+            : json({ error: "Verification context not found." }, 404);
+        }
+        if (request.method === "POST" && resource === "labels" && !resourceId) {
+          const parsed = qrGenerateInput.safeParse(body);
+          if (!parsed.success)
+            return json({ error: "Check the label request." }, 400);
+          const result = await qr.generate(
+            scope,
+            parsed.data.inventoryId,
+            parsed.data.idempotencyKey,
+          );
+          if ("error" in result)
+            return json(
+              {
+                error:
+                  result.error === "active_label"
+                    ? "This asset already has a current QR label."
+                    : "Asset not found.",
+              },
+              result.error === "active_label" ? 409 : 404,
+            );
+          return json(result, result.replayed ? 200 : 201);
+        }
+        if (
+          request.method === "GET" &&
+          resource === "labels" &&
+          resourceId &&
+          action === "history"
+        ) {
+          const value = await qr.list(scope, resourceId);
+          return value ? json(value) : json({ error: "Asset not found." }, 404);
+        }
+        if (
+          request.method === "POST" &&
+          resource === "labels" &&
+          resourceId &&
+          action === "lifecycle"
+        ) {
+          const parsed = qrLifecycleInput.safeParse(body);
+          if (!parsed.success)
+            return json({ error: "Check the label action." }, 400);
+          const result = await qr.lifecycle(scope, resourceId, parsed.data);
+          return "error" in result
+            ? json({ error: "Label action is not allowed." }, 409)
+            : json(result);
+        }
+        if (
+          request.method === "POST" &&
+          resource === "labels" &&
+          resourceId &&
+          action === "requirements"
+        ) {
+          const parsed = qrRequirementInput.safeParse(body);
+          if (!parsed.success)
+            return json({ error: "Check the verification requirements." }, 400);
+          return (await qr.setRequirements(scope, resourceId, parsed.data))
+            ? json({ updated: true })
+            : json({ error: "Asset not found." }, 404);
+        }
+        if (request.method === "POST" && resource === "lookup") {
+          const parsed = qrLookupInput.safeParse(body);
+          if (!parsed.success)
+            return json({ error: "Unsupported StayProof QR code." }, 400);
+          const value = await qr.lookup(scope, parsed.data);
+          if (value?.rateLimited)
+            return json(
+              { error: "Too many QR lookup attempts. Try again shortly." },
+              429,
+            );
+          return value
+            ? json(value)
+            : json({ error: "Asset could not be identified." }, 404);
+        }
+        if (
+          request.method === "POST" &&
+          resource === "verifications" &&
+          !resourceId
+        ) {
+          const parsed = qrVerificationInput.safeParse(body);
+          if (!parsed.success)
+            return json({ error: "Check the verification observation." }, 400);
+          const result = await qr.verify(scope, parsed.data);
+          return "error" in result
+            ? json({ error: "Verification is not allowed." }, 409)
+            : json(result, result.replayed ? 200 : 201);
+        }
+        if (
+          request.method === "POST" &&
+          resource === "verifications" &&
+          resourceId &&
+          action === "review"
+        ) {
+          const parsed = qrReviewInput.safeParse(body);
+          if (!parsed.success)
+            return json({ error: "Check the verification review." }, 400);
+          return (await qr.review(scope, resourceId, parsed.data))
+            ? json({ updated: true })
+            : json({ error: "Verification could not be reviewed." }, 409);
         }
         return json({ error: "Method not allowed." }, 405);
       }

@@ -15,6 +15,8 @@ The command validates local tooling, creates the ignored `.dev.vars` when needed
 
 Phase 4B photo evidence uses the `EVIDENCE_BUCKET` R2 binding. `wrangler dev` automatically supplies a persistent local R2 emulator under `.wrangler/state`; local photo testing does not contact the staging bucket, require R2 credentials or incur Cloudflare storage charges.
 
+Phase 6C QR work is tracked in [the implementation report](docs/PHASE_06C_REPORT.md). See the [QR asset guide](docs/QR_ASSET_GUIDE.md) for the secure-label workflow and its physical-proof limitations.
+
 `npm run dev:local` enables `LOCAL_AUTH_FAST_PATH=true` and its local-only D1 marker by default. A newly registered local test account is marked verified by the server, receives a normal Better Auth session and enters the dashboard immediately. This works only for the exact `http://127.0.0.1:5173` development runtime with local Worker bindings; invalid or deployed combinations fail closed.
 
 To exercise the complete verification and recovery flow locally, set `LOCAL_AUTH_FAST_PATH=false` in the ignored `.dev.vars` file and restart `npm run dev:local`. The local inbox continues to capture verification and reset messages without contacting Resend. See [Local authentication modes](docs/LOCAL_AUTHENTICATION.md).

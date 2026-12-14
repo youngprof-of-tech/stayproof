@@ -102,6 +102,29 @@ test("Phase 6B creates immutable scoped reports and non-destructive lifecycle re
     expectedCheckoutAt: new Date(Date.now() + 172_800_000).toISOString(),
     externalReference: "SYNTHETIC-REPORT",
   });
+  const qrLabel = await request(route(organizationId, "qr/labels"), 201, {
+    cookie: owner.cookie,
+    data: { inventoryId: asset.body.id, idempotencyKey: randomUUID() },
+  });
+  for (const [contextType, contextId] of [
+    ["cleaning_job", cleaning.body.id],
+    ["maintenance_job", maintenance.body.id],
+  ]) {
+    await request(route(organizationId, "qr/verifications"), 201, {
+      cookie: owner.cookie,
+      data: {
+        labelId: qrLabel.body.id,
+        inventoryId: asset.body.id,
+        method: "qr_scan",
+        contextType,
+        contextId,
+        presence: "present",
+        labelIntegrity: "intact",
+        serialComparison: "matched",
+        idempotencyKey: randomUUID(),
+      },
+    });
+  }
 
   const reportsPath = route(organizationId, "reports");
   const generated = [];
@@ -114,12 +137,12 @@ test("Phase 6B creates immutable scoped reports and non-destructive lifecycle re
     const key = randomUUID();
     const result = await request(reportsPath, 201, {
       cookie: owner.cookie,
-      data: { reportType, sourceId, idempotencyKey: key },
+      data: { reportType, sourceId, audience: "manager", idempotencyKey: key },
     });
     assert.match(result.body.digest, /^[a-f0-9]{64}$/);
     const replay = await request(reportsPath, 200, {
       cookie: owner.cookie,
-      data: { reportType, sourceId, idempotencyKey: key },
+      data: { reportType, sourceId, audience: "manager", idempotencyKey: key },
     });
     assert.equal(replay.body.id, result.body.id);
     assert.equal(replay.body.replayed, true);
@@ -129,6 +152,10 @@ test("Phase 6B creates immutable scoped reports and non-destructive lifecycle re
       { cookie: owner.cookie },
     );
     assert.equal(manifest.body.reportVersion, 1);
+    if (["cleaning", "maintenance"].includes(reportType)) {
+      assert.equal(manifest.body.manifest.snapshot.qrVerifications.length, 1);
+      assert.ok(!JSON.stringify(manifest.body).includes("SPQ1."));
+    }
     assert.match(manifest.body.manifestSha256, /^[a-f0-9]{64}$/);
     const pdf = await fetch(
       `${origin}${reportsPath}/${result.body.id}/download`,
@@ -160,10 +187,27 @@ test("Phase 6B creates immutable scoped reports and non-destructive lifecycle re
     },
   );
   const viewerList = await request(reportsPath, 200, { cookie: viewer.cookie });
-  assert.ok(viewerList.body.reports.some((item) => item.id === generated[0]));
-  await request(`${reportsPath}/${generated[0]}/manifest`, 200, {
+  assert.ok(!viewerList.body.reports.some((item) => item.id === generated[0]));
+  await request(`${reportsPath}/${generated[0]}/manifest`, 404, {
     cookie: viewer.cookie,
   });
+  const ownerFacing = await request(reportsPath, 201, {
+    cookie: owner.cookie,
+    data: {
+      reportType: "cleaning",
+      sourceId: cleaning.body.id,
+      audience: "owner_viewer",
+      idempotencyKey: randomUUID(),
+    },
+  });
+  const ownerManifest = await request(
+    `${reportsPath}/${ownerFacing.body.id}/manifest`,
+    200,
+    { cookie: viewer.cookie },
+  );
+  assert.equal(ownerManifest.body.manifest.audience, "owner_viewer");
+  assert.ok(!JSON.stringify(ownerManifest.body).includes("cleanerName"));
+  assert.ok(!JSON.stringify(ownerManifest.body).includes("detail_json"));
   await request(
     route(
       organizationId,
@@ -172,7 +216,7 @@ test("Phase 6B creates immutable scoped reports and non-destructive lifecycle re
     200,
     { cookie: owner.cookie, data: {} },
   );
-  await request(`${reportsPath}/${generated[0]}/download`, 404, {
+  await request(`${reportsPath}/${ownerFacing.body.id}/download`, 404, {
     cookie: viewer.cookie,
   });
 

@@ -75,3 +75,7 @@ Migration `0016_invitation_token_transitions.sql` adds a durable, unique transit
 ## Phase 6B evidence lifecycle and reports
 
 Migration `0017_evidence_privacy_reports.sql` adds immutable report snapshots/access events plus retention policies, preservation holds and lifecycle request/event histories. A snapshot stores a canonical manifest and digests in D1 while the PDF stays in private R2. Existing evidence rows and object keys are reused by reference and never rewritten. Automatic deletion is database-constrained to disabled pending policy approval.
+
+## Phase 6C physical identity
+
+Migration 0018 keeps `inventory_records` as the permanent asset identity and adds replaceable QR labels, append-oriented label events, per-asset verification requirements and attributable verification observations. A partial unique index enforces one current label per asset. Lookup uses a unique SHA-256 token digest; plaintext printable material is not persisted. Future BLE assignments must reference the same inventory identity through their own replaceable association history.

@@ -12,6 +12,7 @@ export type ReportType = (typeof reportTypes)[number];
 export const reportGenerationInput = z.strictObject({
   reportType: z.enum(reportTypes),
   sourceId: z.string().uuid(),
+  audience: z.enum(["manager", "owner_viewer"]).default("manager"),
   idempotencyKey: z.string().trim().min(12).max(120),
 });
 

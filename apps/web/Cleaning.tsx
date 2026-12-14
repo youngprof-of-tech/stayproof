@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Membership } from "../api/organizations";
+import { QrWorkflow } from "./QrWorkflow";
 
 type Cleaner = {
   id: string;
@@ -807,6 +808,11 @@ export function Cleaning({ organization }: { organization: Membership }) {
               </span>
             )}
           </div>
+          <QrWorkflow
+            organizationId={organization.id}
+            contextType="cleaning_job"
+            contextId={selected.id}
+          />
           {cleanerView && selected.status === "in_progress" && (
             <button
               className="button secondary-button"

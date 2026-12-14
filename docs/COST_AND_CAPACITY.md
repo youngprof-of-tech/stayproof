@@ -20,3 +20,7 @@ Before 5,000 users, load-test scoped lists, job queues and migration time. Befor
 # Phase 6B report cost boundary
 
 Each new snapshot adds one private R2 PDF plus bounded D1 metadata/events; a download adds one R2 read. Idempotency avoids repeat writes. Generation is limited to 20 reports per actor/hour, 12 embedded images and 10 MiB output. Local text-dominant samples were about 2.5 KiB and generally generated in roughly 0.1–0.5 seconds, but representative image-heavy CPU, memory, concurrency and storage testing remains a Phase 7A gate. No 5,000/20,000-user capacity claim is inferred from these local measurements.
+
+## Phase 6C QR cost boundary
+
+QR labels add small D1 identity, lifecycle and observation rows; camera decoding and SVG generation occur in the browser without a paid service. Bulk 10/50/100-label PDF timing, byte size, Worker duration and concurrent replacement measurements remain required before Phase 6C completion. No scale claim is inferred from the targeted local security test.
