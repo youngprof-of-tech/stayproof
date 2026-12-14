@@ -6,16 +6,16 @@ Base: `8081c00eece0b3d05dac2c6cc09768622977fdd5`
 
 ## Status separation
 
-| Milestone                                        | Status                                             |
-| ------------------------------------------------ | -------------------------------------------------- |
-| Phase 6B closure corrections                     | Implemented; privacy regression passed             |
-| Phase 6C software                                | Implemented locally                                |
-| Local automated validation                       | Passed                                             |
-| Responsive browser validation                    | Passed in headless Chrome; physical camera pending |
-| GitHub / CI                                      | Pending push                                       |
-| Cloudflare staging                               | Pending CI and safe backup gate                    |
-| Printed-label and physical smartphone validation | Pending product-owner field test                   |
-| Product-owner acceptance                         | Pending                                            |
+| Milestone                                        | Status                                                    |
+| ------------------------------------------------ | --------------------------------------------------------- |
+| Phase 6B closure corrections                     | Implemented; privacy regression passed                    |
+| Phase 6C software                                | Implemented and pushed at `4fcaed8`                       |
+| Local automated validation                       | Passed                                                    |
+| Responsive browser validation                    | Passed in headless Chrome; physical camera pending        |
+| GitHub / CI                                      | Both required workflows passed                            |
+| Cloudflare staging                               | Deployed as Worker `0db8a720-c9c7-4b6b-8051-1eb79135054e` |
+| Printed-label and physical smartphone validation | Pending product-owner field test                          |
+| Product-owner acceptance                         | Pending                                                   |
 
 ## Phase 6B closure
 
@@ -77,8 +77,18 @@ These are development-machine observations, not capacity or printer-reliability 
 
 - Real rear-camera testing on representative Android/iOS browsers.
 - Physical printing at 30/40/50 mm, scan distance/angle/lighting tests and adhesive/VOID/destructible material validation.
-- Authenticated multi-role Cloudflare staging acceptance after safe deployment.
+- Authenticated Cleaner, Maintenance and Owner Viewer Cloudflare staging acceptance.
 - Product-owner acceptance.
 - Phase 7A verified sender domain, real external email, privacy/legal and commercial gates.
 
-Phase 6C software may proceed to GitHub and safe staging validation after CI passes. Physical label claims and commercial recommendations remain blocked. Phase 6D has not started.
+## GitHub and Cloudflare staging release
+
+Commit `4fcaed880ac5233a48f582b118ad8bfa80664bb4` was pushed to `phase-6c/qr-asset-verification`. GitHub Actions completed both `validate` and `security-integration` successfully. The GitHub legacy combined-status field remained pending because no separate commit-status context was posted; both required check runs themselves are complete and green.
+
+Before migration, the existing remote D1 database was exported to the ignored file `.wrangler/backups/phase6c-predeploy-2026-12-14.sql`. The 74,448-byte export has SHA-256 `315C2E8A25021A380089A200BC7B09AC5ED3EE5F7CAD4C57CAE25D2897150BC3`. An isolated local restore executed all 234 statements, reproduced the staging counts and returned no foreign-key violations. Pre-migration counts were 1 user, 1 organization, 1 location, 2 units and 4 inventory records, with zero cleaning jobs, maintenance jobs, evidence items and reports.
+
+Only pending migrations `0018_report_privacy_and_qr_identity.sql` and `0019_qr_security_and_review.sql` were applied. The exact validated application was then deployed to the existing `stayproof-staging` Worker at <https://stayproof-staging.stayproof-ng.workers.dev> as version `0db8a720-c9c7-4b6b-8051-1eb79135054e`. The existing Worker URL, D1 database, private R2 bucket and encrypted Better Auth, Resend and Turnstile secret bindings were preserved. No resource was replaced or reset.
+
+Post-deployment checks returned 200 for health and unauthenticated session, 404 for the development inbox, and 401/403 for unauthenticated QR requests. D1 reports no pending migrations or foreign-key violations. Existing counts remain unchanged and no QR record was fabricated. An existing authenticated Manager session loaded the deployed application in a real browser, showed all 3 active inventory records, opened the QR label workspace for an asset, and exposed secure-label generation, camera/manual identification, verification requirements and history. The deployed asset detail had no horizontal overflow at 375 px. Cleaner, Maintenance and Owner Viewer journeys, real camera capture, physical printing and product-owner acceptance remain pending and are not claimed.
+
+Phase 6C is deployed for staging acceptance. Physical label claims and commercial recommendations remain blocked. Phase 6D has not started.
