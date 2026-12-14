@@ -6,15 +6,15 @@ Base: Phase 6A.1 commit `bcc714ef2782437316a8178a4f4d7c2ca536ffee`
 
 ## Status separation
 
-| Milestone                    | Status                                        |
-| ---------------------------- | --------------------------------------------- |
-| Implemented                  | Complete locally                              |
-| Locally validated            | Complete                                      |
-| CI validated                 | Pending branch push and GitHub Actions        |
-| Staging deployed             | Not yet deployed                              |
-| Authenticated staging tested | Pending; external invitations remain disabled |
-| Product-owner accepted       | Pending                                       |
-| Production                   | Blocked until Phase 7A                        |
+| Milestone                    | Status                                                        |
+| ---------------------------- | ------------------------------------------------------------- |
+| Implemented                  | Complete locally                                              |
+| Locally validated            | Complete                                                      |
+| CI validated                 | Complete on commit `5c138fd22bbd035b9a921e880c6d806d5a9bc6e3` |
+| Staging deployed             | Worker `080545ee-6d7b-4f45-b645-d075cd0c7344`                 |
+| Authenticated staging tested | Existing Manager report UI passed; multi-role pending         |
+| Product-owner accepted       | Pending                                                       |
+| Production                   | Blocked until Phase 7A                                        |
 
 The revised authorization permits Phase 6B development without an owned email domain. The local captured inbox exercised verification, recovery and team invitations with `LOCAL_AUTH_FAST_PATH=false`. Staging continues to use the Resend test sender and must keep external invitation delivery disabled. Domain acquisition, real delivery, authenticated staging acceptance and commercial approval are Phase 7A gates.
 
@@ -60,9 +60,18 @@ Local synthetic PDFs without large photographs were approximately 2.5 KiB. Obser
 
 Synthetic sample PDFs are `docs/qa/phase6b-sample-{cleaning,guest_condition,maintenance,investigation}.pdf`. Responsive screenshots are `docs/qa/phase6b-reports-{width}.png`.
 
+## Staging deployment
+
+Draft PR #23 targets `phase-6a/team-invitations`. GitHub validation, Phase 4C and the expanded security-integration workflow passed. Before deployment, Worker version `9125d1c9-c512-4319-ab0a-3abc3509204f` was active. The D1 export `.wrangler/backups/phase6b-predeploy-2026-12-14.sql` has SHA-256 `35A9C0C3712CD415DA6A4CBE1D85BC4C663A82685FB584AD8F741DD3248E5740`; it restored into an isolated D1 database with matching counts and no foreign-key violations.
+
+Only migration `0017_evidence_privacy_reports.sql` was pending and applied. Commit `5c138fd22bbd035b9a921e880c6d806d5a9bc6e3` is deployed to <https://stayproof-staging.stayproof-ng.workers.dev> as Worker version `080545ee-6d7b-4f45-b645-d075cd0c7344`. Root, health and unauthenticated-session requests returned 200; the local inbox returned 404 and unauthenticated report access returned 401. No migrations remain, foreign keys are clean and counts remain 1 user, 1 organization, 1 location, 2 units and 4 inventory records with zero evidence/report records. Destructive retention policies remain zero.
+
+The existing Manager session loaded the report workspace in a real browser after a hard reload. It displayed truthful empty report/source states because staging contains no eligible operational source records. No synthetic staging account, report, evidence object or customer record was created. Full Manager/Cleaner/Maintenance/Owner Viewer staging journeys and product-owner acceptance remain pending.
+
+Rollback is to the recorded previous Worker version. Migration 0017 is additive and may remain during application rollback; if data recovery is required, restore the verified export rather than running destructive down-SQL.
+
 ## Remaining limitations and decisions
 
-- CI, staging backup/migration/deployment and live verification remain pending at this point in the report.
 - WebP is referenced in immutable metadata but not embedded by `pdf-lib`; JPEG and PNG are embedded.
 - Automatic deletion, hold release, deletion approval/execution, report withdrawal/expiry actions and external sharing links remain unavailable by design.
 - Retention periods, privacy request procedures, hold authority, backup expiry and report handling after source deletion require product-owner and qualified legal/privacy approval.
@@ -77,8 +86,8 @@ Synthetic sample PDFs are `docs/qa/phase6b-sample-{cleaning,guest_condition,main
 - [x] Retention configuration, holds and lifecycle history.
 - [x] Destructive deletion disabled.
 - [x] Local, migration, security, cumulative and responsive tests passed.
-- [ ] GitHub Actions passed on the Phase 6B branch.
-- [ ] Safe staging backup, migration and deployment completed.
+- [x] GitHub Actions passed on the Phase 6B branch.
+- [x] Safe staging backup, migration and deployment completed.
 - [ ] Authenticated staging report workflows tested.
 - [ ] Product-owner acceptance recorded.
 - [ ] Phase 7A email/domain, privacy/legal and commercial gates completed.
