@@ -5,6 +5,7 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import {
   apiRequest as request,
+  capturedEmail,
   origin,
   signupAndVerify,
 } from "./auth.fixture.mjs";
@@ -52,6 +53,32 @@ await request(
     },
   },
 );
+const cleanerEmail = `${randomUUID()}@example.com`;
+const cleaner = await signupAndVerify({
+  name: "Team UI Cleaner",
+  email: cleanerEmail,
+  password: `Team!${randomUUID()}a9`,
+});
+await request(
+  `/api/organizations/${organization.body.id}/team-invitations`,
+  201,
+  {
+    cookie: auth.cookie,
+    data: {
+      email: cleanerEmail,
+      role: "cleaner",
+      locationIds: [location.body.id],
+      unitIds: [],
+    },
+  },
+);
+const invitationUrl = new URL(
+  await capturedEmail(cleanerEmail, "team-invitation"),
+);
+await request("/api/team-invitations/accept", 200, {
+  cookie: cleaner.cookie,
+  data: { token: invitationUrl.searchParams.get("invitation") },
+});
 
 await mkdir("docs/qa", { recursive: true });
 const browser = await chromium.launch({
@@ -59,7 +86,7 @@ const browser = await chromium.launch({
   headless: true,
 });
 const [cookieName, cookieValue] = auth.cookie.split("=");
-const viewports = [320, 360, 390, 430, 768, 1024, 1440];
+const viewports = [320, 360, 375, 390, 430, 768, 1024, 1440];
 
 for (const width of viewports) {
   const context = await browser.newContext({
@@ -85,6 +112,8 @@ for (const width of viewports) {
   await page.getByRole("heading", { name: /Individual access/ }).waitFor();
   await page.getByRole("heading", { name: "Invite a team member" }).waitFor();
   await page.getByText("Lekki team site", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /Change access/ }).waitFor();
+  await page.getByRole("button", { name: /Deactivate/ }).waitFor();
   const overflow = await page.evaluate(
     () =>
       document.documentElement.scrollWidth -

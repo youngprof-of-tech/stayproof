@@ -97,11 +97,11 @@ test("private evidence is validated, scoped, immutable and required before submi
   });
   await request(route(organizationId, "cleaners"), 201, {
     cookie: owner.cookie,
-    data: { email: cleaner.email },
+    data: { email: cleaner.email, locationIds: [location.body.id] },
   });
   await request(route(organizationId, "cleaners"), 201, {
     cookie: owner.cookie,
-    data: { email: unassigned.email },
+    data: { email: unassigned.email, locationIds: [location.body.id] },
   });
   const template = await request(
     route(organizationId, "checklist-templates"),

@@ -23,7 +23,7 @@ export function d1Cleaning(db: D1Database) {
   async function access(userId: string, organizationId: string) {
     const member = await db
       .prepare(
-        "SELECT m.role, ms.scope FROM memberships m LEFT JOIN membership_scopes ms ON ms.organization_id=m.organization_id AND ms.user_id=m.user_id WHERE m.organization_id=? AND m.user_id=?",
+        "SELECT m.role, ms.scope FROM memberships m LEFT JOIN membership_scopes ms ON ms.organization_id=m.organization_id AND ms.user_id=m.user_id LEFT JOIN cleaner_profiles cp ON cp.organization_id=m.organization_id AND cp.user_id=m.user_id WHERE m.organization_id=? AND m.user_id=? AND (m.role<>'cleaner' OR cp.active=1)",
       )
       .bind(organizationId, userId)
       .first<{ role: Role; scope: string | null }>();
@@ -56,8 +56,8 @@ export function d1Cleaning(db: D1Database) {
   function locationClause(access: Access, alias = "j") {
     if (access.role === "cleaner")
       return {
-        sql: ` AND ${alias}.assigned_cleaner_id=?`,
-        values: [access.userId],
+        sql: ` AND ${alias}.assigned_cleaner_id=? AND EXISTS (SELECT 1 FROM cleaner_location_access cla WHERE cla.organization_id=${alias}.organization_id AND cla.user_id=? AND cla.location_id=${alias}.location_id AND cla.revoked_at IS NULL)`,
+        values: [access.userId, access.userId],
       };
     if (access.locationIds === null) return { sql: "", values: [] as string[] };
     if (!access.locationIds.length)
@@ -98,7 +98,7 @@ export function d1Cleaning(db: D1Database) {
     const allowed = locationClause(a);
     return db
       .prepare(
-        `SELECT j.id, j.status, j.job_type AS jobType, j.scheduled_at AS scheduledAt, j.version, j.instructions,
+        `SELECT j.id, j.status, j.job_type AS jobType, j.scheduled_at AS scheduledAt, j.version, j.instructions,j.location_id AS locationId,
         j.assigned_cleaner_id, j.assigned_at AS assignedAt, j.started_at AS startedAt, j.submitted_at AS submittedAt,
         j.reviewer_id AS reviewerId, j.review_decision_at AS reviewDecisionAt,
         u.name AS unitName, l.name AS locationName, l.timezone, cu.name AS cleanerName, cu.email AS cleanerEmail, t.name AS templateName
@@ -117,17 +117,35 @@ export function d1Cleaning(db: D1Database) {
     access,
     async listCleaners(a: Access) {
       if (!manager(a)) return [];
+      const filter = a.locationIds
+        ? a.locationIds.length
+          ? ` AND cla.location_id IN (${a.locationIds.map(() => "?").join(",")})`
+          : " AND 0=1"
+        : "";
       return (
         await db
           .prepare(
-            "SELECT cp.user_id AS id, u.name, u.email, cc.name AS companyName, cp.active FROM cleaner_profiles cp JOIN user u ON u.id=cp.user_id LEFT JOIN cleaning_companies cc ON cc.id=cp.cleaning_company_id WHERE cp.organization_id=? ORDER BY u.name",
+            `SELECT cp.user_id AS id,u.name,u.email,cc.name AS companyName,cp.active,GROUP_CONCAT(DISTINCT l.name) AS scope,GROUP_CONCAT(DISTINCT cla.location_id) AS locationIds FROM cleaner_profiles cp JOIN user u ON u.id=cp.user_id LEFT JOIN cleaning_companies cc ON cc.id=cp.cleaning_company_id JOIN cleaner_location_access cla ON cla.organization_id=cp.organization_id AND cla.user_id=cp.user_id AND cla.revoked_at IS NULL JOIN locations l ON l.organization_id=cla.organization_id AND l.id=cla.location_id WHERE cp.organization_id=?${filter} GROUP BY cp.user_id,u.name,u.email,cc.name,cp.active ORDER BY u.name`,
           )
-          .bind(a.organizationId)
+          .bind(a.organizationId, ...(a.locationIds ?? []))
           .all<Row>()
       ).results;
     },
     async addCleaner(a: Access, input: CleanerInput) {
       if (!manager(a)) return null;
+      const requestedLocations = [...new Set(input.locationIds)];
+      const allowed = await db
+        .prepare(
+          `SELECT id FROM locations WHERE organization_id=? AND status='active' AND id IN (${requestedLocations.map(() => "?").join(",")})`,
+        )
+        .bind(a.organizationId, ...requestedLocations)
+        .all<{ id: string }>();
+      if (
+        allowed.results.length !== requestedLocations.length ||
+        (a.locationIds &&
+          requestedLocations.some((id) => !a.locationIds!.includes(id)))
+      )
+        return null;
       const user = await db
         .prepare(
           "SELECT id, name FROM user WHERE lower(email)=lower(?) AND emailVerified=1",
@@ -163,22 +181,34 @@ export function d1Cleaning(db: D1Database) {
           .prepare("INSERT INTO memberships VALUES (?, ?, 'cleaner', ?)")
           .bind(a.organizationId, user.id, now)
           .run();
-      await db
-        .prepare(
-          "INSERT INTO cleaner_profiles VALUES (?, ?, ?, 1, ?, ?, ?) ON CONFLICT(organization_id,user_id) DO UPDATE SET cleaning_company_id=excluded.cleaning_company_id, active=1, updated_at=excluded.updated_at",
-        )
-        .bind(a.organizationId, user.id, companyId, a.userId, now, now)
-        .run();
-      await db
-        .prepare("INSERT INTO audit_events VALUES (?, ?, ?, ?, ?)")
-        .bind(
-          crypto.randomUUID(),
-          a.organizationId,
-          a.userId,
-          "cleaner.assigned",
-          now,
-        )
-        .run();
+      await db.batch([
+        db
+          .prepare(
+            "INSERT INTO cleaner_profiles VALUES (?, ?, ?, 1, ?, ?, ?) ON CONFLICT(organization_id,user_id) DO UPDATE SET cleaning_company_id=excluded.cleaning_company_id, active=1, updated_at=excluded.updated_at",
+          )
+          .bind(a.organizationId, user.id, companyId, a.userId, now, now),
+        db
+          .prepare(
+            "UPDATE cleaner_location_access SET revoked_by=?,revoked_at=? WHERE organization_id=? AND user_id=? AND revoked_at IS NULL",
+          )
+          .bind(a.userId, now, a.organizationId, user.id),
+        ...requestedLocations.map((locationId) =>
+          db
+            .prepare(
+              "INSERT INTO cleaner_location_access (organization_id,user_id,location_id,assigned_by,assigned_at) VALUES (?,?,?,?,?)",
+            )
+            .bind(a.organizationId, user.id, locationId, a.userId, now),
+        ),
+        db
+          .prepare("INSERT INTO audit_events VALUES (?, ?, ?, ?, ?)")
+          .bind(
+            crypto.randomUUID(),
+            a.organizationId,
+            a.userId,
+            "cleaner.assigned",
+            now,
+          ),
+      ]);
       return { id: user.id, name: user.name };
     },
     async listTemplates(a: Access) {
@@ -390,9 +420,9 @@ export function d1Cleaning(db: D1Database) {
       if (input.assignedCleanerId) {
         const cleaner = await db
           .prepare(
-            "SELECT 1 FROM cleaner_profiles WHERE organization_id=? AND user_id=? AND active=1",
+            "SELECT 1 FROM cleaner_profiles cp JOIN cleaner_location_access cla ON cla.organization_id=cp.organization_id AND cla.user_id=cp.user_id AND cla.location_id=? AND cla.revoked_at IS NULL WHERE cp.organization_id=? AND cp.user_id=? AND cp.active=1",
           )
-          .bind(a.organizationId, input.assignedCleanerId)
+          .bind(unit.locationId, a.organizationId, input.assignedCleanerId)
           .first();
         if (!cleaner) return null;
       }
@@ -460,9 +490,9 @@ export function d1Cleaning(db: D1Database) {
         return false;
       const cleaner = await db
         .prepare(
-          "SELECT cleaning_company_id AS companyId FROM cleaner_profiles WHERE organization_id=? AND user_id=? AND active=1",
+          "SELECT cp.cleaning_company_id AS companyId FROM cleaner_profiles cp JOIN cleaner_location_access cla ON cla.organization_id=cp.organization_id AND cla.user_id=cp.user_id AND cla.location_id=? AND cla.revoked_at IS NULL WHERE cp.organization_id=? AND cp.user_id=? AND cp.active=1",
         )
-        .bind(a.organizationId, input.cleanerId)
+        .bind(String(selected.locationId), a.organizationId, input.cleanerId)
         .first<{ companyId: string | null }>();
       if (!cleaner) return false;
       const now = new Date().toISOString();

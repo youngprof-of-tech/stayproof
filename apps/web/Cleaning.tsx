@@ -478,6 +478,7 @@ export function Cleaning({ organization }: { organization: Membership }) {
                   email: String(data.get("email")),
                   companyName:
                     String(data.get("companyName") || "") || undefined,
+                  locationIds: data.getAll("locationIds").map(String),
                 },
               });
               setMode("list");
@@ -499,6 +500,23 @@ export function Cleaning({ organization }: { organization: Membership }) {
             Cleaning company <small>Optional</small>
             <input name="companyName" maxLength={120} />
           </label>
+          <fieldset className="team-scope-picker">
+            <legend>Authorized locations</legend>
+            <p>The cleaner can be assigned jobs only at these locations.</p>
+            <div>
+              {locations.map((location) => (
+                <label key={location.id}>
+                  <input
+                    required={locations.length === 1}
+                    type="checkbox"
+                    name="locationIds"
+                    value={location.id}
+                  />
+                  <span>{location.name}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="form-buttons">
             <button
               type="button"

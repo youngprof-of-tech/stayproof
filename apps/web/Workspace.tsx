@@ -154,7 +154,9 @@ export function Workspace() {
   const [turnstileToken, setTurnstileToken] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
   const [invitationToken, setInvitationToken] = useState(
-    new URLSearchParams(location.search).get("invitation") ?? "",
+    new URLSearchParams(location.search).get("invitation") ??
+      sessionStorage.getItem("stayproof.invitation") ??
+      "",
   );
   const [invitationPreview, setInvitationPreview] =
     useState<InvitationPreview | null>(null);
@@ -174,6 +176,15 @@ export function Workspace() {
               : properties
                 ? "properties"
                 : "overview";
+
+  useEffect(() => {
+    const url = new URL(location.href);
+    const token = url.searchParams.get("invitation");
+    if (!token) return;
+    sessionStorage.setItem("stayproof.invitation", token);
+    url.searchParams.delete("invitation");
+    history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, []);
 
   function navigate(destination: WorkspaceDestination) {
     setOverview(destination === "overview");
@@ -244,7 +255,6 @@ export function Workspace() {
     setTeam(false);
     setMoreOpen(false);
     const params = new URLSearchParams({ organization: id });
-    if (invitationToken) params.set("invitation", invitationToken);
     history.replaceState(null, "", `?${params}`);
   }
   async function refresh(
@@ -318,7 +328,6 @@ export function Workspace() {
   function callbackUrl(auth: string) {
     const url = new URL(location.origin);
     url.searchParams.set("auth", auth);
-    if (invitationToken) url.searchParams.set("invitation", invitationToken);
     return url.toString();
   }
   const authTitle =
@@ -907,6 +916,7 @@ export function Workspace() {
                         { token: invitationToken },
                       );
                       setInvitationToken("");
+                      sessionStorage.removeItem("stayproof.invitation");
                       setInvitationPreview(null);
                       history.replaceState(
                         null,

@@ -50,11 +50,15 @@ test("manager and assigned cleaner complete correction and independent review wi
 
   await request(orgRoute(organizationId, "cleaners"), 201, {
     cookie: owner.cookie,
-    data: { email: cleaner.email, companyName: "Trusted Clean NG" },
+    data: {
+      email: cleaner.email,
+      companyName: "Trusted Clean NG",
+      locationIds: [location.body.id],
+    },
   });
   await request(orgRoute(organizationId, "cleaners"), 201, {
     cookie: owner.cookie,
-    data: { email: unassigned.email },
+    data: { email: unassigned.email, locationIds: [location.body.id] },
   });
   const template = await request(
     orgRoute(organizationId, "checklist-templates"),

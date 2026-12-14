@@ -61,7 +61,7 @@ const unit = await request(route(organizationId, "portfolio/units"), 201, {
 });
 await request(route(organizationId, "cleaners"), 201, {
   cookie: manager.cookie,
-  data: { email: cleaner.email },
+  data: { email: cleaner.email, locationIds: [location.body.id] },
 });
 const template = await request(
   route(organizationId, "checklist-templates"),

@@ -1,6 +1,6 @@
 # StayProof
 
-StayProof is a shortlet accountability platform. Phase 3A adds an authenticated multi-location property hierarchy to the account and organization foundation.
+StayProof is a shortlet accountability platform. The current stacked Phase 6A branch includes the authenticated organization foundation, property and inventory records, cleaning and maintenance accountability, private evidence, Owner Viewer oversight, and secure scoped team invitations. It is a staging product, not a production release.
 
 ## Local development
 
@@ -37,11 +37,22 @@ npm run test:phase2b # requires an isolated local Worker with the capture key
 npm run test:phase2b:production # requires the production-mode local test Worker
 npm run test:phase3a # requires an isolated local Worker; see Phase 3A report
 npm run test:phase3b
+npm run test:phase4a
+npm run test:phase4b
+npm run test:phase4c
+npm run test:phase5a
+npm run test:phase5b
+npm run test:phase5c
+npm run test:phase6a
+npm run test:phase6a:ui
+npm run test:navigation:ui
 npm run test:local-auth:ui
 npm run test:local-auth:expiry # isolated Worker with AUTH_TOKEN_TTL_SECONDS=1
 npm run build
 npm run build:worker
 ```
+
+Phase 6A.1 adds durable cleaner-location authorization, SQL-first Team workspace scoping, acceptance-guard-dependent provisioning, invitation abuse limits, token removal from browser history, and post-acceptance staff scope/deactivation controls. Location Manager invitation creation remains disabled until its membership and location grants can be provisioned without any transient organization-wide access.
 
 ## Layout
 

@@ -1,9 +1,11 @@
 import {
   Clock3,
   Mail,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   UserPlus,
+  UserMinus,
   X,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -32,6 +34,8 @@ type TeamMember = {
   email: string;
   role: Role;
   scope: string | null;
+  locationIds: string[];
+  unitIds: string[];
 };
 type TeamData = {
   locations: { id: string; name: string }[];
@@ -91,6 +95,8 @@ export function Team({ organization }: { organization: Membership }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [history, setHistory] = useState<Record<string, Event[]>>({});
+  const [editing, setEditing] = useState<string | null>(null);
+  const [staffScope, setStaffScope] = useState<string[]>([]);
 
   async function load() {
     setData(await request<TeamData>(base));
@@ -296,23 +302,134 @@ export function Team({ organization }: { organization: Membership }) {
             </div>
           </div>
           <div className="team-member-list">
-            {data?.team.map((member) => (
-              <article key={`${member.role}-${member.id}`}>
-                <span className="team-avatar" aria-hidden="true">
-                  {member.name.slice(0, 1).toUpperCase()}
-                </span>
-                <div>
-                  <strong>{member.name}</strong>
-                  <span>{member.email}</span>
-                  <small>
-                    {roleLabels[member.role]}
-                    {member.scope
-                      ? ` · ${member.scope}`
-                      : " · Assigned jobs only"}
-                  </small>
-                </div>
-              </article>
-            ))}
+            {data?.team.map((member) => {
+              const memberKey = `${member.role}-${member.id}`;
+              const staffOptions =
+                member.role === "owner_viewer" ? data.units : data.locations;
+              return (
+                <article key={memberKey}>
+                  <span className="team-avatar" aria-hidden="true">
+                    {member.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <div>
+                    <strong>{member.name}</strong>
+                    <span>{member.email}</span>
+                    <small>
+                      {roleLabels[member.role]}
+                      {member.scope
+                        ? ` · ${member.scope}`
+                        : " · Assigned jobs only"}
+                    </small>
+                  </div>
+                  <div className="team-member-actions">
+                    <button
+                      className="button secondary-button"
+                      disabled={busy}
+                      onClick={() => {
+                        setEditing(memberKey);
+                        setStaffScope(
+                          member.role === "owner_viewer"
+                            ? member.unitIds
+                            : member.locationIds,
+                        );
+                      }}
+                    >
+                      <Pencil size={15} /> Change access
+                    </button>
+                    <button
+                      className="button danger-button"
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          !window.confirm(
+                            `Deactivate ${member.name}'s ${roleLabels[member.role]} access? Historical work will be preserved.`,
+                          )
+                        )
+                          return;
+                        void act(async () => {
+                          await request(
+                            `/api/organizations/${encodeURIComponent(organization.id)}/team-members/${encodeURIComponent(member.id)}/deactivate`,
+                            { role: member.role },
+                          );
+                          setNotice(
+                            "Team access deactivated. Existing sessions are denied on their next request.",
+                          );
+                          await load();
+                        });
+                      }}
+                    >
+                      <UserMinus size={15} /> Deactivate
+                    </button>
+                  </div>
+                  {editing === memberKey && (
+                    <div className="team-member-editor">
+                      <strong>
+                        {member.role === "owner_viewer"
+                          ? "Authorized apartments"
+                          : "Authorized locations"}
+                      </strong>
+                      {staffOptions.map((option) => (
+                        <label key={option.id}>
+                          <input
+                            type="checkbox"
+                            checked={staffScope.includes(option.id)}
+                            onChange={(event) =>
+                              setStaffScope((current) =>
+                                event.target.checked
+                                  ? [...current, option.id]
+                                  : current.filter((id) => id !== option.id),
+                              )
+                            }
+                          />
+                          <span>{option.name}</span>
+                        </label>
+                      ))}
+                      <div className="table-actions">
+                        <button
+                          className="button primary-button"
+                          disabled={busy || !staffScope.length}
+                          onClick={() => {
+                            if (
+                              !window.confirm(
+                                "Apply this access-scope change now?",
+                              )
+                            )
+                              return;
+                            void act(async () => {
+                              await request(
+                                `/api/organizations/${encodeURIComponent(organization.id)}/team-members/${encodeURIComponent(member.id)}/access`,
+                                {
+                                  role: member.role,
+                                  locationIds:
+                                    member.role === "owner_viewer"
+                                      ? []
+                                      : staffScope,
+                                  unitIds:
+                                    member.role === "owner_viewer"
+                                      ? staffScope
+                                      : [],
+                                },
+                              );
+                              setEditing(null);
+                              setNotice("Team access scope updated.");
+                              await load();
+                            });
+                          }}
+                        >
+                          Save access
+                        </button>
+                        <button
+                          className="button secondary-button"
+                          onClick={() => setEditing(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
             {data && !data.team.length && (
               <div className="empty-team">
                 <UserPlus size={28} />

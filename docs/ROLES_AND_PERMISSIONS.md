@@ -44,9 +44,16 @@ Phase 3 must include negative tests for cross-organization access, unassigned lo
 
 - Owner, administrator and manager identities may invite only Cleaner, Maintenance technician or Property Owner Viewer roles. They cannot invite Owners or administrators.
 - Location-scoped managers may select only locations and apartments already inside their server-resolved assignments. Browser-supplied scope is never trusted.
-- Cleaner acceptance creates the existing cleaner membership/profile; access remains limited to separately assigned cleaning jobs.
+- Cleaner acceptance creates the existing cleaner membership/profile plus explicit authorized-location grants. Access requires an active profile, an authorized location and an exact cleaning-job assignment.
 - Maintenance acceptance creates the existing technician profile and only the approved location assignments. Work remains limited to separately assigned jobs and equipment.
 - Owner Viewer acceptance creates the existing apartment grants and retains the established read-only projection and evidence restrictions.
 - Invitation acceptance requires a verified Better Auth identity whose normalized email exactly matches the recipient. Tokens are single-use, expiring, revocable and represented in D1 only by SHA-256 hashes.
 - Existing operational access in the same organization is treated as an explicit role conflict rather than silently combined or replaced.
 - Location Manager invitations are deferred. This avoids introducing a second membership model or a non-atomic manager/location transition.
+
+## Post-acceptance staff management
+
+- Organization administrators can change Cleaner, Maintenance and Owner Viewer scope only within their own server-resolved authority. Location managers can see and manage only staff intersections inside their assigned locations.
+- Scope changes and deactivation are attributable, append-oriented events. They do not erase cleaning, maintenance, evidence or inspection history.
+- Deactivation and scope revocation are enforced on the next protected request, including a request carrying an existing session.
+- The administrative Owner cannot be removed through staff-management routes. Worker and Owner Viewer controls cannot be used to grant Owner, administrator or manager privileges.

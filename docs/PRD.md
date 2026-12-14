@@ -16,7 +16,7 @@ Guard Lite may later associate supported tags and gateways with the same asset r
 
 - **Property manager** is the primary daily user. A company-wide manager operates across the company; a location manager operates only assigned locations. Managers configure properties, coordinate work, review submissions and make attributable approval or correction decisions.
 - **Administrative Owner** controls organization governance, sees the whole portfolio and manages high-risk policy. This existing privileged role is not the same as the future Owner Viewer.
-- **Owner Viewer** is a future, separate, read-only oversight identity for a property owner who needs understandable status, evidence and history without operational or governance controls. Owners must not share a manager's credentials.
+- **Owner Viewer** is a separate, implemented read-only oversight identity for a property owner who needs understandable status, evidence and history without operational or governance controls. Staging acceptance remains pending; owners must not share a manager's credentials.
 - **Location manager** operates only assigned locations.
 - **Cleaner** is the primary mobile field-work user. A cleaner performs assigned jobs, records pre-existing issues, captures required before/after evidence and submits work for manager review. Submission is not approval.
 - **Cleaning-company personnel** work through an organization and job assignment while their individual submitting identity remains attributable.

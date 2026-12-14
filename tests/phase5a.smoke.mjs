@@ -85,7 +85,7 @@ test("Phase 5A overview returns truthful role and location scoped operations", a
   });
   await request(route(organizationId, "cleaners"), 201, {
     cookie: owner.cookie,
-    data: { email: cleaner.email },
+    data: { email: cleaner.email, locationIds: [lekki.body.id] },
   });
 
   const stay = await create("stays", {

@@ -1,5 +1,7 @@
 # Phase 6A secure team onboarding and invitations report
 
+> Historical release record: this report describes the original Phase 6A deployment. Phase 6A.1 subsequently identified and remediated cleaner-location enforcement, acceptance-guard coupling, scoped Team queries, lifecycle abuse controls and post-acceptance access management. See [PHASE_06A_1_COMPLETION_REPORT.md](PHASE_06A_1_COMPLETION_REPORT.md). Original deployment statements below are retained for traceability.
+
 Status date: 2026-12-14 (Africa/Lagos)
 
 ## Delivery status

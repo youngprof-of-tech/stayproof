@@ -63,3 +63,9 @@ Migration `0013_owner_viewer.sql` adds unit-level Owner Viewer grants and append
 ## Phase 6A team invitations
 
 Migration `0014_team_invitations.sql` adds scoped invitations, a unique single-acceptance guard and append-oriented invitation events. It is additive and leaves memberships, worker profiles, Owner Viewer grants and their history unchanged. Pending recipient uniqueness prevents conflicting simultaneous invitations in one organization. Only token digests are persisted; raw bearer secrets exist only in the outbound email action URL.
+
+## Phase 6A.1 access security
+
+Migration `0015_team_access_security.sql` adds durable cleaner/location grants, append-oriented staff-access events and database-backed invitation abuse counters. It adds explicit invitation expiry bookkeeping and updates pending uniqueness so an expired invitation cannot permanently block a legitimate re-invitation. Legacy cleaner scope is backfilled only where an existing cleaning-job assignment proves a location relationship; ambiguous profiles receive no new assignable scope and require an administrator review. No cleaner, job or historical record is deleted.
+
+The migration is additive and indexed by organization, user and active location. Fresh installation through migration 0015 and upgrade from migration 0014 both pass `PRAGMA foreign_key_check`. Rollback is operational: redeploy the preceding Worker and restore the verified pre-migration D1 backup if required; the new tables and nullable column are not destructively removed in place.

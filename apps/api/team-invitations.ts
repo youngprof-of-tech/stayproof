@@ -28,8 +28,18 @@ export const invitationTokenInput = z.strictObject({
   token: z.string().min(40).max(200),
 });
 
+export const staffAccessInput = z.strictObject({
+  role: z.enum(["cleaner", "maintenance", "owner_viewer"]),
+  locationIds: z.array(id).max(100).default([]),
+  unitIds: z.array(id).max(100).default([]),
+});
+export const staffDeactivateInput = z.strictObject({
+  role: z.enum(["cleaner", "maintenance", "owner_viewer"]),
+});
+
 export type InvitationCreateInput = z.infer<typeof invitationCreateInput>;
 export type InvitationRole = InvitationCreateInput["role"];
+export type StaffAccessInput = z.infer<typeof staffAccessInput>;
 
 export type InvitationManagerAccess = {
   organizationId: string;

@@ -215,6 +215,51 @@ test("secure invitation lifecycle provisions existing role models and rejects mi
       .role,
     "cleaner",
   );
+  let team = await request(route(setupA.organizationId), 200, {
+    cookie: owner.cookie,
+  });
+  let cleanerMember = team.body.team.find(
+    (item) => item.id === cleaner.userId && item.role === "cleaner",
+  );
+  assert.deepEqual(cleanerMember.locationIds, [setupA.locationId]);
+  await request(
+    `/api/organizations/${setupA.organizationId}/team-members/${cleaner.userId}/access`,
+    200,
+    {
+      cookie: owner.cookie,
+      data: {
+        role: "cleaner",
+        locationIds: [secondLocation.body.id],
+        unitIds: [],
+      },
+    },
+  );
+  const managerTeam = await request(route(setupA.organizationId), 200, {
+    cookie: locationManager.cookie,
+  });
+  assert.ok(!managerTeam.body.team.some((item) => item.id === cleaner.userId));
+  await request(
+    `/api/organizations/${setupA.organizationId}/team-members/${cleaner.userId}/deactivate`,
+    404,
+    { cookie: locationManager.cookie, data: { role: "cleaner" } },
+  );
+  await request(
+    `/api/organizations/${setupA.organizationId}/team-members/${cleaner.userId}/access`,
+    200,
+    {
+      cookie: owner.cookie,
+      data: {
+        role: "cleaner",
+        locationIds: [setupA.locationId],
+        unitIds: [],
+      },
+    },
+  );
+  team = await request(route(setupA.organizationId), 200, {
+    cookie: owner.cookie,
+  });
+  cleanerMember = team.body.team.find((item) => item.id === cleaner.userId);
+  assert.deepEqual(cleanerMember.locationIds, [setupA.locationId]);
   await request(route(setupA.organizationId), 404, {
     cookie: cleaner.cookie,
     data: {
@@ -224,6 +269,45 @@ test("secure invitation lifecycle provisions existing role models and rejects mi
       unitIds: [],
     },
   });
+
+  await request(
+    `/api/organizations/${setupA.organizationId}/team-members/${cleaner.userId}/deactivate`,
+    200,
+    { cookie: owner.cookie, data: { role: "cleaner" } },
+  );
+  await request(
+    `/api/organizations/${setupA.organizationId}/cleaning-jobs`,
+    404,
+    { cookie: cleaner.cookie },
+  );
+
+  // Retired scope is revalidated inside the acceptance guard and provisions nothing.
+  const retired = await account("Retired Scope Recipient");
+  const retiredInvite = await invite(
+    owner,
+    setupA,
+    retired.email,
+    "maintenance",
+  );
+  const retiredToken = await token(retired.email);
+  localSql(
+    `UPDATE locations SET status='archived' WHERE organization_id='${setupA.organizationId}' AND id='${setupA.locationId}'`,
+  );
+  await request("/api/team-invitations/accept", 400, {
+    cookie: retired.cookie,
+    data: { token: retiredToken },
+  });
+  const afterFailedProvisioning = await request("/api/organizations", 200, {
+    cookie: retired.cookie,
+  });
+  assert.ok(
+    !afterFailedProvisioning.body.some(
+      (item) => item.id === setupA.organizationId,
+    ),
+  );
+  localSql(
+    `UPDATE locations SET status='active' WHERE organization_id='${setupA.organizationId}' AND id='${setupA.locationId}'; UPDATE team_invitations SET status='revoked',revoked_by='${owner.userId}',revoked_at='${new Date().toISOString()}' WHERE id='${retiredInvite.body.id}'`,
+  );
 
   // Existing verified maintenance account receives only the approved location.
   const technician = await account("Invited Technician");

@@ -78,6 +78,8 @@ import { ownerViewerGrantInput } from "./owner-viewer";
 import {
   invitationCreateInput,
   invitationTokenInput,
+  staffAccessInput,
+  staffDeactivateInput,
 } from "./team-invitations";
 
 interface Env {
@@ -528,6 +530,7 @@ export default {
               "This account already has a conflicting role in the organization.",
             delivery_failed: "This invitation was not delivered successfully.",
             unverified: "Verify your email before accepting this invitation.",
+            rate_limited: "Too many invitation attempts. Try again later.",
           };
           return json(
             {
@@ -535,11 +538,13 @@ export default {
                 messages[result.error as keyof typeof messages] ??
                 "Invitation not found.",
             },
-            result.error === "wrong_email" || result.error === "unverified"
-              ? 403
-              : result.error === "role_conflict"
-                ? 409
-                : 400,
+            result.error === "rate_limited"
+              ? 429
+              : result.error === "wrong_email" || result.error === "unverified"
+                ? 403
+                : result.error === "role_conflict"
+                  ? 409
+                  : 400,
           );
         }
         return json(result);
@@ -565,6 +570,47 @@ export default {
       const invitationMatch = path.match(
         /^\/api\/organizations\/([^/]+)\/team-invitations(?:\/([^/]+)\/(revoke|resend|history))?$/,
       );
+      const staffMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/team-members\/([^/]+)\/(access|deactivate)$/,
+      );
+      if (staffMatch) {
+        if (request.method !== "POST")
+          return json({ error: "Method not allowed." }, 405);
+        const organizationId = decodeURIComponent(staffMatch[1]);
+        const staffUserId = decodeURIComponent(staffMatch[2]);
+        const action = staffMatch[3];
+        const access = await invitations.managerAccess(
+          session.user.id,
+          organizationId,
+        );
+        if (!access) return json({ error: "Team management not found." }, 404);
+        const body = await request.json().catch(() => null);
+        if (action === "access") {
+          const input = staffAccessInput.safeParse(body);
+          if (!input.success)
+            return json(
+              { error: "Select a valid role and access scope." },
+              400,
+            );
+          return (await invitations.updateStaff(
+            access,
+            staffUserId,
+            input.data,
+          ))
+            ? json({ updated: true })
+            : json({ error: "Team access not found." }, 404);
+        }
+        const input = staffDeactivateInput.safeParse(body);
+        if (!input.success)
+          return json({ error: "Select a valid team role." }, 400);
+        return (await invitations.deactivateStaff(
+          access,
+          staffUserId,
+          input.data.role,
+        ))
+          ? json({ deactivated: true })
+          : json({ error: "Team access not found." }, 404);
+      }
       if (invitationMatch) {
         const organizationId = decodeURIComponent(invitationMatch[1]);
         const invitationId = invitationMatch[2]
@@ -600,6 +646,7 @@ export default {
               role_conflict:
                 "This account already has access to this organization.",
               duplicate: "A pending invitation already exists for this email.",
+              rate_limited: "Too many invitation attempts. Try again later.",
             } as const;
             return json(
               {
@@ -607,7 +654,11 @@ export default {
                   messages[result.error as keyof typeof messages] ??
                   "Invitation could not be created.",
               },
-              result.error === "delivery_not_configured" ? 503 : 409,
+              result.error === "delivery_not_configured"
+                ? 503
+                : result.error === "rate_limited"
+                  ? 429
+                  : 409,
             );
           }
           return json(result, 201);

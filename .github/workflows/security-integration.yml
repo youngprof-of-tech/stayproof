@@ -1,0 +1,75 @@
+name: Security workflow integration
+
+on:
+  pull_request:
+    paths:
+      - "apps/api/**"
+      - "apps/web/**"
+      - "migrations/**"
+      - "tests/phase4a.smoke.mjs"
+      - "tests/phase4b.smoke.mjs"
+      - "tests/phase5b.smoke.mjs"
+      - "tests/phase5c.smoke.mjs"
+      - "tests/phase6a.smoke.mjs"
+      - ".github/workflows/security-integration.yml"
+  push:
+    branches:
+      - phase-6a/team-invitations
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-integration-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+          cache: npm
+      - run: npm ci
+      - name: Configure isolated local services
+        run: |
+          cat > .dev.vars <<'EOF'
+          APP_ENV=development
+          BETTER_AUTH_URL=http://127.0.0.1:5173
+          BETTER_AUTH_SECRET=stayproof-ci-only-not-for-production-secret-000000000000
+          LOCAL_AUTH_FAST_PATH=true
+          LOCAL_D1_ISOLATED=true
+          AUTH_EMAIL_CAPTURE_KEY=stayproof-security-integration-email-key-0001
+          TURNSTILE_HOSTNAME=127.0.0.1
+          EOF
+      - name: Start isolated Worker and apply migrations
+        run: |
+          npm run dev:local >/tmp/stayproof-security.log 2>&1 &
+          echo $! >/tmp/stayproof-security.pid
+          for attempt in $(seq 1 90); do
+            if curl --silent --fail http://127.0.0.1:5173/api/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/stayproof-security.log
+          exit 1
+      - name: Run security-critical workflows
+        env:
+          STAYPROOF_TEST_ORIGIN: http://127.0.0.1:5173
+          STAYPROOF_TEST_EMAIL_KEY: stayproof-security-integration-email-key-0001
+        run: |
+          npm run test:phase4a
+          npm run test:phase4b
+          npm run test:phase5b
+          npm run test:phase5c
+          npm run test:phase6a
+      - name: Shutdown isolated Worker
+        if: always()
+        run: |
+          if test -f /tmp/stayproof-security.pid; then
+            kill $(cat /tmp/stayproof-security.pid) || true
+          fi
