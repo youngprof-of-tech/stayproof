@@ -54,6 +54,8 @@ npm run build:worker
 
 Phase 6A.1 adds durable cleaner-location authorization, SQL-first Team workspace scoping, acceptance-guard-dependent provisioning, invitation abuse limits, token removal from browser history, and post-acceptance staff scope/deactivation controls. Location Manager invitation creation remains disabled until its membership and location grants can be provisioned without any transient organization-wide access.
 
+Phase 6B adds authenticated A4 accountability reports for cleaning, guest condition, maintenance and neutral investigations. Reports are immutable private snapshots with canonical manifests and digests. Retention periods, preservation holds and lifecycle requests are recordable, while destructive deletion and public sharing remain disabled pending approval. See [the Phase 6B report](docs/PHASE_06B_REPORT.md).
+
 ## Layout
 
 - `apps/web` holds the React shell and Tailwind styles.

@@ -57,3 +57,11 @@ Phase 3 must include negative tests for cross-organization access, unassigned lo
 - Scope changes and deactivation are attributable, append-oriented events. They do not erase cleaning, maintenance, evidence or inspection history.
 - Deactivation and scope revocation are enforced on the next protected request, including a request carrying an existing session.
 - The administrative Owner cannot be removed through staff-management routes. Worker and Owner Viewer controls cannot be used to grant Owner, administrator or manager privileges.
+
+## Phase 6B report permissions
+
+- Owners, administrators and managers generate reports only inside current organization/location scope.
+- Owner Viewers download ready snapshots only for apartments with an active grant and receive no private object keys or unrestricted original-image API.
+- Cleaner and Maintenance identities cannot access the unrestricted accountability-report API; their assigned-work views remain unchanged.
+- Every list, manifest and PDF request rechecks current scope. Revocation takes effect on the next request even when a session remains authenticated.
+- Only authorized managers can record retention intent, holds or lifecycle requests. No role can execute automatic deletion in Phase 6B.

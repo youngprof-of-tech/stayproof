@@ -26,6 +26,7 @@ import { d1OperationalOverview } from "./adapters/overview";
 import { d1Maintenance } from "./adapters/maintenance";
 import { d1OwnerViewer } from "./adapters/owner-viewer";
 import { d1TeamInvitations } from "./adapters/team-invitations";
+import { d1Reports } from "./adapters/reports";
 import {
   stayCreateInput,
   stayTransitionInput,
@@ -81,6 +82,12 @@ import {
   staffAccessInput,
   staffDeactivateInput,
 } from "./team-invitations";
+import {
+  lifecycleRequestInput,
+  preservationHoldInput,
+  reportGenerationInput,
+  retentionPolicyInput,
+} from "./reports";
 
 interface Env {
   DB: D1Database;
@@ -676,6 +683,113 @@ export default {
           return history
             ? json(history)
             : json({ error: "Invitation not found." }, 404);
+        }
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const reportMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/reports(?:\/([^/]+)\/(manifest|download))?$/,
+      );
+      if (reportMatch) {
+        const organizationId = decodeURIComponent(reportMatch[1]);
+        const reportId = reportMatch[2]
+          ? decodeURIComponent(reportMatch[2])
+          : null;
+        const action = reportMatch[3] ?? null;
+        const reports = d1Reports(
+          env.DB,
+          r2PrivateStorage(env.EVIDENCE_BUCKET),
+        );
+        const access = await reports.access(session.user.id, organizationId);
+        if (!access) return json({ error: "Reports not found." }, 404);
+        if (request.method === "GET" && !reportId)
+          return json(await reports.list(access));
+        if (request.method === "POST" && !reportId) {
+          const input = reportGenerationInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!input.success)
+            return json({ error: "Select a valid report source." }, 400);
+          const result = await reports.generate(access, input.data);
+          if ("error" in result) {
+            const status = result.error === "limit" ? 429 : 404;
+            return json(
+              {
+                error:
+                  result.error === "limit"
+                    ? "Report generation limit reached. Try again later."
+                    : "Report source not found.",
+              },
+              status,
+            );
+          }
+          return json(result, result.replayed ? 200 : 201);
+        }
+        if (request.method === "GET" && reportId && action === "manifest") {
+          const value = await reports.manifest(access, reportId);
+          return value
+            ? json(value)
+            : json({ error: "Report not found." }, 404);
+        }
+        if (request.method === "GET" && reportId && action === "download") {
+          const object = await reports.download(access, reportId);
+          return object
+            ? new Response(object.body, {
+                headers: {
+                  "Content-Type": "application/pdf",
+                  "Content-Disposition": `attachment; filename="stayproof-${reportId}.pdf"`,
+                  "Cache-Control": "private, no-store",
+                  "X-Content-Type-Options": "nosniff",
+                  "X-Robots-Tag": "noindex, nofollow",
+                },
+              })
+            : json({ error: "Report not found." }, 404);
+        }
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const lifecycleMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/evidence-lifecycle(?:\/(retention-policies|holds|requests))?$/,
+      );
+      if (lifecycleMatch) {
+        const organizationId = decodeURIComponent(lifecycleMatch[1]);
+        const resource = lifecycleMatch[2] ?? null;
+        const reports = d1Reports(
+          env.DB,
+          r2PrivateStorage(env.EVIDENCE_BUCKET),
+        );
+        const access = await reports.access(session.user.id, organizationId);
+        if (!access) return json({ error: "Evidence policy not found." }, 404);
+        if (request.method === "GET" && !resource) {
+          const value = await reports.policies(access);
+          return value
+            ? json(value)
+            : json({ error: "Evidence policy not found." }, 404);
+        }
+        const body = await request.json().catch(() => null);
+        if (request.method === "POST" && resource === "retention-policies") {
+          const input = retentionPolicyInput.safeParse(body);
+          if (!input.success)
+            return json({ error: "Check the retention policy." }, 400);
+          return (await reports.setPolicy(access, input.data))
+            ? json({ updated: true })
+            : json({ error: "Evidence policy not found." }, 404);
+        }
+        if (request.method === "POST" && resource === "holds") {
+          const input = preservationHoldInput.safeParse(body);
+          if (!input.success)
+            return json({ error: "Check the preservation hold." }, 400);
+          const id = await reports.hold(access, input.data);
+          return id
+            ? json({ id }, 201)
+            : json({ error: "Evidence policy not found." }, 404);
+        }
+        if (request.method === "POST" && resource === "requests") {
+          const input = lifecycleRequestInput.safeParse(body);
+          if (!input.success)
+            return json({ error: "Check the lifecycle request." }, 400);
+          const value = await reports.requestLifecycle(access, input.data);
+          return value
+            ? json(value, value.replayed ? 200 : 201)
+            : json({ error: "Evidence policy not found." }, 404);
         }
         return json({ error: "Method not allowed." }, 405);
       }

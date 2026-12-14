@@ -17,6 +17,7 @@ import type {
   OverviewAction,
   OverviewCounts,
 } from "../api/overview";
+import { Reports } from "./Reports";
 
 type Destination =
   "properties" | "inventory" | "cleaning" | "stays" | "maintenance";
@@ -286,6 +287,7 @@ export function Overview({
                 </div>
               )}
             </section>
+            <Reports organization={organization} />
           </>
         )
       )}
