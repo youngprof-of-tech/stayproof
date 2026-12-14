@@ -10,6 +10,9 @@ LOCAL_D1_ISOLATED=true
 # Staging/production delivery only. Leave unset for local capture.
 RESEND_API_KEY=
 AUTH_EMAIL_FROM=StayProof <security@your-verified-domain.example>
+# Enable only after AUTH_EMAIL_FROM uses a sender domain verified by the
+# provider. Local capture enables invitations automatically without this flag.
+INVITATION_EMAIL_ENABLED=false
 # Optional locally. When omitted on localhost, the challenge is disabled.
 TURNSTILE_SITE_KEY=
 TURNSTILE_SECRET_KEY=

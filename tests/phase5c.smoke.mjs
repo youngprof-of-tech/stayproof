@@ -90,7 +90,7 @@ async function addAsset(owner, setup, unitId, name) {
 async function approvedCleaningEvidence(owner, cleaner, setup) {
   await request(route(setup.organizationId, "cleaners"), 201, {
     cookie: owner.cookie,
-    data: { email: cleaner.email },
+    data: { email: cleaner.email, locationIds: [setup.locationA] },
   });
   const template = await request(
     route(setup.organizationId, "checklist-templates"),

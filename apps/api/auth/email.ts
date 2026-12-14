@@ -1,9 +1,13 @@
-export type AuthEmailKind = "verification" | "password-reset";
+export type AuthEmailKind =
+  "verification" | "password-reset" | "team-invitation";
 
 export interface AuthEmail {
   kind: AuthEmailKind;
   to: string;
   actionUrl: string;
+  organizationName?: string;
+  role?: "cleaner" | "maintenance" | "owner_viewer";
+  expiresAt?: string;
 }
 
 type CapturedAuthEmail = AuthEmail & { id: string; createdAt: string };
@@ -73,6 +77,27 @@ function escapeHtml(value: string) {
 }
 
 export function authEmailContent(message: AuthEmail) {
+  if (message.kind === "team-invitation") {
+    const organization = escapeHtml(
+      message.organizationName ?? "a StayProof team",
+    );
+    const role = escapeHtml(
+      message.role === "owner_viewer"
+        ? "Property Owner Viewer"
+        : message.role === "maintenance"
+          ? "Maintenance technician"
+          : "Cleaner",
+    );
+    const expiry = escapeHtml(message.expiresAt ?? "the stated expiry time");
+    const url = escapeHtml(message.actionUrl);
+    const title = `Join ${message.organizationName ?? "a StayProof team"}`;
+    const instruction = `${message.organizationName ?? "A StayProof company"} invited you as ${message.role === "owner_viewer" ? "a Property Owner Viewer" : message.role === "maintenance" ? "a Maintenance technician" : "a Cleaner"}. Sign in with this exact email address, or create and verify an account, before accepting.`;
+    return {
+      subject: title,
+      text: `${title}\n\n${instruction}\n\n${message.actionUrl}\n\nThis single-use invitation expires at ${message.expiresAt ?? "the stated expiry time"}. Opening the link does not grant access. StayProof will never ask for your password by email.`,
+      html: `<!doctype html><html><body style="margin:0;background:#f7f8f4;font-family:Arial,sans-serif;color:#253a38"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:auto;background:#fff;border:1px solid #dce5e0;border-radius:16px"><tr><td style="padding:32px"><div style="font-weight:800;color:#102a2b;font-size:20px">StayProof</div><p style="font-size:13px;font-weight:700;color:#187b73;margin:28px 0 8px">TEAM INVITATION</p><h1 style="font-size:24px;color:#102a2b;margin:0 0 12px">Join ${organization}</h1><p style="line-height:1.6;margin:0 0 8px">You were invited as <strong>${role}</strong>.</p><p style="line-height:1.6;margin:0 0 24px">Sign in with this exact email address, or create and verify an account, before accepting.</p><a href="${url}" style="display:inline-block;background:#187b73;color:#fff;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:10px">Review invitation</a><p style="font-size:13px;line-height:1.5;color:#667773;margin:28px 0 0">This single-use invitation expires at ${expiry}. Opening it does not grant access. StayProof will never ask for your password by email.</p></td></tr></table></td></tr></table></body></html>`,
+    };
+  }
   const verification = message.kind === "verification";
   const title = verification
     ? "Verify your StayProof email"

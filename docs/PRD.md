@@ -16,7 +16,7 @@ Guard Lite may later associate supported tags and gateways with the same asset r
 
 - **Property manager** is the primary daily user. A company-wide manager operates across the company; a location manager operates only assigned locations. Managers configure properties, coordinate work, review submissions and make attributable approval or correction decisions.
 - **Administrative Owner** controls organization governance, sees the whole portfolio and manages high-risk policy. This existing privileged role is not the same as the future Owner Viewer.
-- **Owner Viewer** is a future, separate, read-only oversight identity for a property owner who needs understandable status, evidence and history without operational or governance controls. Owners must not share a manager's credentials.
+- **Owner Viewer** is a separate, implemented read-only oversight identity for a property owner who needs understandable status, evidence and history without operational or governance controls. Staging acceptance remains pending; owners must not share a manager's credentials.
 - **Location manager** operates only assigned locations.
 - **Cleaner** is the primary mobile field-work user. A cleaner performs assigned jobs, records pre-existing issues, captures required before/after evidence and submits work for manager review. Submission is not approval.
 - **Cleaning-company personnel** work through an organization and job assignment while their individual submitting identity remains attributable.
@@ -103,6 +103,8 @@ All sensitive operations require authenticated server-side authorization. Audit 
 ## Delivery status and roadmap boundary
 
 Phases 0–2 established documentation, engineering foundation, authentication, organizations and foundational Owner access. Expanded future requirements do not reclassify that completed work. Each later coding phase needs a limited implementation prompt and measurable acceptance criteria. See [Roadmap](ROADMAP.md).
+
+The approved forward sequence is Phase 6A.1 operational closure; Phase 6B evidence privacy, configurable retention controls and authorized accountability exports; Phase 6C QR identification linked to permanent inventory; Phase 6D optional Responsible Stay validation; Phase 6E offline and field reliability; Phase 7A production readiness; Phase 7B Guard Lite simulation; and Phase 7C physical hardware integration. QR scanning records an attributable observation but does not prove physical presence. Responsible Stay does not introduce a wallet, automatic bank transfer or booking engine. Guard Lite remains simulation-only until a separately approved physical pilot.
 
 ## Product-level acceptance gates
 

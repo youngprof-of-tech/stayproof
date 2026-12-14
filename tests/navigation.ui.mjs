@@ -67,7 +67,7 @@ for (const width of viewports) {
         true,
         `${label} should be visible at ${width}px`,
       );
-    for (const label of ["Inventory", "Maintenance", "Owner access"])
+    for (const label of ["Inventory", "Maintenance", "Owner access", "Team"])
       assert.equal(
         await page
           .locator(".dashboard-sidebar nav")
@@ -123,6 +123,7 @@ for (const width of viewports) {
       "Cleaning",
       "Maintenance",
       "Owner access",
+      "Team",
     ])
       assert.equal(
         await page

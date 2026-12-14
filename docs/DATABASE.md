@@ -59,3 +59,15 @@ Migration `0012_maintenance_accountability.sql` adds dedicated maintenance worke
 ## Phase 5C Owner Viewer
 
 Migration `0013_owner_viewer.sql` adds unit-level Owner Viewer grants and append-oriented grant/revoke events. It does not modify the administrative membership role constraint. Active grants have a partial uniqueness rule per organization, viewer and unit; user-scope and unit-scope indexes keep authorization queries bounded. Revocation retains the grant row, actor and server time so access history is not erased.
+
+## Phase 6A team invitations
+
+Migration `0014_team_invitations.sql` adds scoped invitations, a unique single-acceptance guard and append-oriented invitation events. It is additive and leaves memberships, worker profiles, Owner Viewer grants and their history unchanged. Pending recipient uniqueness prevents conflicting simultaneous invitations in one organization. Only token digests are persisted; raw bearer secrets exist only in the outbound email action URL.
+
+## Phase 6A.1 access security
+
+Migration `0015_team_access_security.sql` adds durable cleaner/location grants, append-oriented staff-access events and database-backed invitation abuse counters. It adds explicit invitation expiry bookkeeping and updates pending uniqueness so an expired invitation cannot permanently block a legitimate re-invitation. Legacy cleaner scope is backfilled only where an existing cleaning-job assignment proves a location relationship; ambiguous profiles receive no new assignable scope and require an administrator review. No cleaner, job or historical record is deleted.
+
+The migration is additive and indexed by organization, user and active location. Fresh installation through migration 0015 and upgrade from migration 0014 both pass `PRAGMA foreign_key_check`. Rollback is operational: redeploy the preceding Worker and restore the verified pre-migration D1 backup if required; the new tables and nullable column are not destructively removed in place.
+
+Migration `0016_invitation_token_transitions.sql` adds a durable, unique transition claim for each invitation token and action window. Acceptance, resend and revocation must claim the current token before changing invitation state. A short resend-window claim additionally makes concurrent resend requests deterministic even when one request observes the token produced by another. The table is additive, contains no raw bearer tokens and does not alter existing invitations or memberships.

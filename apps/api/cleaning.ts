@@ -6,6 +6,7 @@ const note = z.string().trim().max(1000).optional();
 export const cleanerInput = z.strictObject({
   email: z.string().trim().email().max(254),
   companyName: z.string().trim().min(1).max(120).optional(),
+  locationIds: z.array(id).min(1).max(100),
 });
 
 export const templateInput = z.strictObject({

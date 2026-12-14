@@ -119,3 +119,13 @@ Maintenance jobs reference an existing asset, fixture or facility ID. Optimistic
 `apps/api/adapters/owner-viewer.ts` owns the D1/private-storage read model for property-owner oversight. Viewer scope comes from active unit grants rather than organization membership or browser claims. Manager grant management reuses existing owner/admin/manager location scope, while viewer queries accept only the resolved unit IDs and bounded limits.
 
 The owner dashboard is a sanitized projection over existing portfolio, inventory, cleaning, stay, discrepancy and maintenance records. It does not create a parallel operational model. Evidence delivery reauthorizes the active grant and exposes only stored thumbnail/display variants for approved workflows; opaque R2 keys and originals remain private.
+
+## Phase 6A team invitation implementation
+
+`apps/api/team-invitations.ts` defines provider-neutral invitation inputs and access contracts. `apps/api/adapters/team-invitations.ts` translates those contracts to D1 and the existing transactional-email port. Acceptance provisions the existing cleaner profile, maintenance worker/location or Owner Viewer grant records instead of creating parallel memberships.
+
+Bearer secrets use 256 bits of Web Crypto randomness. D1 stores only their SHA-256 digest. Acceptance uses conditional writes plus a unique acceptance guard so revocation, expiry, replay and concurrent requests cannot create two logical grants. Resend rotates the digest before delivery, immediately invalidating the previous link.
+
+Phase 6A.1 makes every role-provisioning statement depend on the same accepted guard row and revalidates live recipient, resource and inviter authority at acceptance time. Cleaner location authorization lives in `cleaner_location_access`; cleaning reads and assignments require both an active profile and active location access. Team queries apply manager scope in SQL before aggregation, ordering and limits. `staff_access_events` records append-oriented scope and deactivation changes without deleting operational history.
+
+These rules remain in provider-neutral service contracts. The D1 adapter implements the conditional SQL guard; a future PostgreSQL adapter can preserve the same contract with a database transaction and row locking. Secure Location Manager invitations remain deferred because the current organization-membership model cannot atomically create a restricted manager without a transient broad membership.

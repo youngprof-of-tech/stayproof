@@ -211,7 +211,12 @@ for (const [width, height] of [
   await page.goto(`${origin}/?organization=${org}`, {
     waitUntil: "networkidle",
   });
-  await page.getByRole("button", { name: "Stays & Issues" }).click();
+  await page
+    .getByRole("button", {
+      name: width <= 700 ? "Stays" : "Stays & Issues",
+      exact: true,
+    })
+    .click();
   await page.getByRole("button", { name: /Condition Suite/ }).click();
   await page.getByRole("button", { name: "Compare conditions" }).click();
   await page
