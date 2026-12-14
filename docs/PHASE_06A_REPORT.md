@@ -4,16 +4,16 @@ Status date: 2026-12-14 (Africa/Lagos)
 
 ## Delivery status
 
-| Gate                      | Status                                                |
-| ------------------------- | ----------------------------------------------------- |
-| Implemented               | Complete locally                                      |
-| Automated/local tests     | Complete; Phase 2 through Phase 6A regressions passed |
-| GitHub pushed             | Pending commit and push                               |
-| Cloudflare staging        | Pending backup, migration and validated deployment    |
-| Live authenticated tests  | Pending authorized staging accounts                   |
-| Real invitation delivered | Not claimed; verified sender domain is not configured |
-| Human acceptance          | Pending product-owner review                          |
-| Phase 5A/5B/5C acceptance | Still pending; not changed by Phase 6A                |
+| Gate                      | Status                                                          |
+| ------------------------- | --------------------------------------------------------------- |
+| Implemented               | Complete locally                                                |
+| Automated/local tests     | Complete; Phase 2 through Phase 6A regressions passed           |
+| GitHub pushed             | Commit `2358268`; draft PR #22 against Phase 5C                 |
+| Cloudflare staging        | Deployed; Worker version `e64038af-66d1-425b-a344-234b4fbf2e9f` |
+| Live authenticated tests  | Blocked: no authorized synthetic role sessions                  |
+| Real invitation delivered | Not claimed; verified sender domain is not configured           |
+| Human acceptance          | Pending product-owner review                                    |
+| Phase 5A/5B/5C acceptance | Still pending; not changed by Phase 6A                          |
 
 ## Implemented scope
 
@@ -70,6 +70,21 @@ Invitation delivery reuses the existing provider-neutral transactional email por
 
 When those conditions are absent, the staging UI reports configuration required and the API refuses to create an invitation. It does not expose a raw URL or pretend delivery succeeded.
 
+## Cloudflare staging deployment
+
+- URL: `https://stayproof-staging.stayproof-ng.workers.dev`
+- Source commit: `23582683c5b3b68c343a6635d0ea770ca43f0ee1`
+- Worker version: `e64038af-66d1-425b-a344-234b4fbf2e9f`
+- Previous Worker version: `fd295c3d-b1ff-4462-bde0-402021358527`
+- Existing D1 database, private R2 binding, Worker URL and the `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `TURNSTILE_SECRET_KEY` secrets were preserved.
+- A pre-migration D1 export was downloaded to the ignored local release-backup directory. SHA-256: `F499B3144A0F0CEE01B3D7EE58BDE0840E87A178848E33298BFAA4812CB6F136`.
+- The export restored into an isolated local D1 database, retained the existing records and returned no `PRAGMA foreign_key_check` violations.
+- Only pending migration `0014_team_invitations.sql` was applied. Cloudflare then reported no pending migrations and no foreign-key violations.
+- Preservation check after migration: 1 user, 1 organization, 4 inventory records and 0 cleaning jobs; the new invitation/event tables contained 0 rows.
+- Live `/api/health` returned 200, `/api/auth/get-session` returned 200 with no session, the local development inbox returned 404, a fabricated invitation preview returned non-disclosing 404 and an unauthenticated team-management request returned 401.
+- The public login/product shell rendered in a real Chrome browser. Browser console output contained only third-party extension noise, not a confirmed StayProof application error.
+- `AUTH_EMAIL_FROM` remains the Resend test sender and `INVITATION_EMAIL_ENABLED` remains absent. Arbitrary-recipient invitations are therefore correctly disabled on staging.
+
 ## Design-reference review
 
 The interface was informed by public product guidance without copying layouts or assets:
@@ -84,6 +99,15 @@ StayProof differs by requiring verified-email acceptance, persisting only token 
 ## Remaining gates
 
 - Configure and verify an owned sending domain before testing arbitrary-recipient delivery. No real invitation email result is claimed yet.
-- Complete Cloudflare backup/restore rehearsal, apply only migration 0014, deploy the exact validated commit and run public/security checks.
 - Run authenticated staging acceptance with authorized synthetic Manager, Cleaner, Maintenance and Owner Viewer accounts when credentials are available.
+- Recheck the deployed authenticated Team workspace at mobile breakpoints; local automated coverage passed, but the available live browser session did not expose a viewport override.
 - Product-owner human acceptance remains pending.
+
+## Product-owner acceptance path
+
+1. Sign in as a verified Manager and open **More > Team** on mobile or **Team** on desktop.
+2. Confirm the screen truthfully says email delivery needs configuration while the verified sender-domain gate is unmet.
+3. After a verified sender domain is configured, invite a new Cleaner with location scope and accept using that exact verified email.
+4. Repeat with an existing Maintenance technician and an Owner Viewer with apartment scope.
+5. Confirm wrong-email, revoked and expired links cannot be accepted; confirm an accepted link cannot be replayed.
+6. Confirm Cleaner and Maintenance accounts see only assigned work and the Owner Viewer remains read-only for selected apartments.
