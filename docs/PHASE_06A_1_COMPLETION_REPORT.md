@@ -9,7 +9,7 @@ Starting reviewed head: `1bb8d2f6b2fd69165f094aa2d686fda4eeaa9715`
 
 Phase 6A.1 closes the confirmed local security defects in cleaner location authorization, invitation acceptance coupling, location-manager Team visibility, invitation lifecycle controls and accepted-staff access management. The remediation is additive and preserves authentication, property, inventory, cleaning, evidence, guest inspection, dashboard, maintenance and Owner Viewer records.
 
-Local security, cumulative smoke, migration and responsive UI tests pass. CI validation, the updated staging deployment, authenticated multi-role staging acceptance and product-owner acceptance remain separate gates. Location Manager invitations remain deliberately disabled because the current organization-membership model cannot guarantee atomic restricted provisioning without a transient broad permission. Phase 6B must not start while those release gates and verified external email delivery remain incomplete.
+Local security, cumulative smoke, migration and responsive UI tests pass. Both GitHub workflows passed and commit `49369ead84b91fb4d59f510e75b83a21a8dfc182` is deployed to Cloudflare staging. Authenticated multi-role staging acceptance and product-owner acceptance remain separate gates. Location Manager invitations remain deliberately disabled because the current organization-membership model cannot guarantee atomic restricted provisioning without a transient broad permission. Phase 6B must not start while those release gates and verified external email delivery remain incomplete.
 
 ## 2. Initial audit findings and reproduced issues
 
@@ -88,7 +88,7 @@ The following local results are confirmed:
 
 Genuine screenshots are stored under `docs/qa/phase6a-team-*.png`, including the required 375px capture. Controls have 44px minimum targets, consequential changes require confirmation and the 320px layout has no horizontal overflow.
 
-The security integration workflow now creates isolated local D1/R2 state and runs Phase 4A, 4B, 5B, 5C and 6A critical regressions with concurrency cancellation. GitHub Actions must still run on the pushed commit before CI can be marked passed.
+The security integration workflow now creates isolated local D1/R2 state and runs Phase 4A, 4B, 5B, 5C and 6A critical regressions with concurrency cancellation. GitHub Actions passed on the pushed commit: StayProof validation run 89 and Security workflow integration run 1 both completed successfully.
 
 ## 6. Email and environment readiness
 
@@ -98,17 +98,21 @@ To complete external staging delivery, verify an owned domain in Resend, publish
 
 ## 7. Staging, acceptance and rollback status
 
-| Status                       | Phase 6A.1 state                                                     |
-| ---------------------------- | -------------------------------------------------------------------- |
-| Implemented                  | Complete locally                                                     |
-| Locally validated            | Complete                                                             |
-| CI validated                 | Pending pushed-commit checks                                         |
-| Deployed to staging          | Pending updated deployment                                           |
-| Authenticated staging tested | Blocked by verified external email and multi-role synthetic accounts |
-| Product-owner human accepted | Pending                                                              |
-| Production                   | Not authorized and not deployed                                      |
+| Status                       | Phase 6A.1 state                                                       |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| Implemented                  | Complete locally                                                       |
+| Locally validated            | Complete                                                               |
+| CI validated                 | Complete; both workflows passed                                        |
+| Deployed to staging          | Complete on 2026-12-14                                                 |
+| Authenticated staging tested | Manager Team page checked; complete multi-role journey remains blocked |
+| Product-owner human accepted | Pending                                                                |
+| Production                   | Not authorized and not deployed                                        |
 
-Before staging deployment, export D1, hash and restore the export into an isolated database, compare preservation counts, inspect pending migrations and apply only 0015. Preserve the existing Worker, D1/R2 bindings, secrets and URL. Record the current Worker version before deployment and the new version after it. Roll back application code to the previous recorded Worker version; if schema/data recovery is required, restore the verified backup rather than issuing destructive down-SQL. Migration 0015 is additive and can remain present during a code rollback.
+The existing Worker version before deployment was `e64038af-66d1-425b-a344-234b4fbf2e9f`. The pre-deployment D1 export was hashed as `6D82F0442A6F347AE9D46ED9BCDB5712DBD3A4DB3D0C778A76A11AABC07E5EF1`, restored into a new isolated D1 instance and passed foreign-key and preservation checks. Only migration 0015 was applied. The deployed Worker version is `3bdf3b08-3fab-42fa-869a-c39fe1eb2349` at <https://stayproof-staging.stayproof-ng.workers.dev>.
+
+Post-deployment health, unauthenticated session and root requests returned 200; the local inbox and fabricated invitation preview returned 404; unauthorized Team access returned 401; D1 reported no pending migration or foreign-key violation. Counts remained 1 user, 1 organization, 1 location, 2 units and 4 inventory records, with zero cleaning, evidence, maintenance, Owner Viewer, invitation and cleaner-scope rows. The authenticated Manager Team page loaded in a real browser with zero horizontal overflow at 375px and 1440px, displayed the accurate email-configuration warning, kept invitation submission disabled and displayed the Location Manager deferral. No invitation or customer record was created.
+
+Rollback application code to the previous recorded Worker version; if schema/data recovery is required, restore the verified backup rather than issuing destructive down-SQL. Migration 0015 is additive and can remain present during a code rollback.
 
 Required live checks are health, unauthenticated session behavior, disabled local inbox, invitation configuration, private evidence denial and existing-record counts. Authenticated testing must separately cover administrator management, Cleaner/Maintenance/Owner Viewer acceptance, scoped work/evidence, wrong-email/expiry denial, revocation through an existing session and cross-organization denial. Phase 5A, 5B and 5C human acceptance remains pending and must not be inferred from automation.
 
@@ -134,8 +138,8 @@ Final technical checklist:
 - [x] Staff scope change and deactivation preserve history.
 - [x] Fresh and upgraded migrations pass integrity checks.
 - [x] Cumulative local and responsive regressions pass.
-- [ ] GitHub Actions pass on the final pushed commit.
-- [ ] Updated staging backup, migration and deployment complete.
+- [x] GitHub Actions pass on the deployed implementation commit.
+- [x] Updated staging backup, migration and deployment complete.
 - [ ] Authenticated staging journeys complete.
 - [ ] Product-owner acceptance complete.
 
