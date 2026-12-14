@@ -104,6 +104,8 @@ All sensitive operations require authenticated server-side authorization. Audit 
 
 Phases 0–2 established documentation, engineering foundation, authentication, organizations and foundational Owner access. Expanded future requirements do not reclassify that completed work. Each later coding phase needs a limited implementation prompt and measurable acceptance criteria. See [Roadmap](ROADMAP.md).
 
+The approved forward sequence is Phase 6A.1 operational closure; Phase 6B evidence privacy, configurable retention controls and authorized accountability exports; Phase 6C QR identification linked to permanent inventory; Phase 6D optional Responsible Stay validation; Phase 6E offline and field reliability; Phase 7A production readiness; Phase 7B Guard Lite simulation; and Phase 7C physical hardware integration. QR scanning records an attributable observation but does not prove physical presence. Responsible Stay does not introduce a wallet, automatic bank transfer or booking engine. Guard Lite remains simulation-only until a separately approved physical pilot.
+
 ## Product-level acceptance gates
 
 - Automated tests deny cross-organization, unauthorized cross-location and unauthorized job access for supported roles.
