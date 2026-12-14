@@ -83,6 +83,28 @@ test("private evidence is validated, scoped, immutable and required before submi
       data: { name: "Lekki Evidence", country: "NG", timezone: "Africa/Lagos" },
     },
   );
+  const revokedLocation = await request(
+    route(organizationId, "portfolio/locations"),
+    201,
+    {
+      cookie: owner.cookie,
+      key: randomUUID(),
+      data: {
+        name: "Ikeja Evidence",
+        country: "NG",
+        timezone: "Africa/Lagos",
+      },
+    },
+  );
+  await request("/api/organizations", 201, {
+    cookie: outsider.cookie,
+    data: {
+      name: "Outside Evidence Organization",
+      businessType: "Shortlet Operator",
+      country: "NG",
+      currency: "NGN",
+    },
+  });
   const unit = await request(route(organizationId, "portfolio/units"), 201, {
     cookie: owner.cookie,
     key: randomUUID(),
@@ -200,6 +222,13 @@ test("private evidence is validated, scoped, immutable and required before submi
     cookie: cleaner.cookie,
   });
   assert.equal(before.response.status, 201);
+  for (const variant of ["thumbnail", "display"]) {
+    const cleanerVariant = await fetch(
+      `${origin}${route(organizationId, `cleaning-jobs/${created.body.id}/evidence/${before.body.id}/${variant}`)}`,
+      { headers: { Cookie: cleaner.cookie } },
+    );
+    assert.equal(cleanerVariant.status, 200);
+  }
   const replay = await upload({
     organizationId,
     jobId: created.body.id,
@@ -257,6 +286,64 @@ test("private evidence is validated, scoped, immutable and required before submi
     { headers: { Cookie: unassigned.cookie } },
   );
   assert.equal(unassignedDisplay.status, 404);
+  await request(
+    route(organizationId, `team-members/${cleaner.userId}/access`),
+    200,
+    {
+      cookie: owner.cookie,
+      data: {
+        role: "cleaner",
+        locationIds: [revokedLocation.body.id],
+        unitIds: [],
+      },
+    },
+  );
+  for (const variant of ["thumbnail", "display"]) {
+    const revokedVariant = await fetch(
+      `${origin}${route(organizationId, `cleaning-jobs/${created.body.id}/evidence/${before.body.id}/${variant}`)}`,
+      { headers: { Cookie: cleaner.cookie } },
+    );
+    assert.equal(revokedVariant.status, 404);
+  }
+  const revokedReplay = await upload({
+    organizationId,
+    jobId: created.body.id,
+    itemId: beforeItem.id,
+    stage: "before",
+    cookie: cleaner.cookie,
+    key: before.key,
+  });
+  assert.equal(revokedReplay.response.status, 404);
+  const revokedUpload = await upload({
+    organizationId,
+    jobId: created.body.id,
+    itemId: afterItem.id,
+    stage: "after",
+    cookie: cleaner.cookie,
+  });
+  assert.equal(revokedUpload.response.status, 404);
+  const managerAfterRevocation = await fetch(
+    `${origin}${route(organizationId, `cleaning-jobs/${created.body.id}/evidence/${before.body.id}/display`)}`,
+    { headers: { Cookie: owner.cookie } },
+  );
+  assert.equal(managerAfterRevocation.status, 200);
+  const crossOrganizationDisplay = await fetch(
+    `${origin}${route(organizationId, `cleaning-jobs/${created.body.id}/evidence/${before.body.id}/thumbnail`)}`,
+    { headers: { Cookie: outsider.cookie } },
+  );
+  assert.equal(crossOrganizationDisplay.status, 404);
+  await request(
+    route(organizationId, `team-members/${cleaner.userId}/access`),
+    200,
+    {
+      cookie: owner.cookie,
+      data: {
+        role: "cleaner",
+        locationIds: [location.body.id],
+        unitIds: [],
+      },
+    },
+  );
   detail = await request(
     route(organizationId, `cleaning-jobs/${created.body.id}`),
     200,

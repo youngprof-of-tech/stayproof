@@ -200,6 +200,46 @@ export function d1TeamInvitations(
     return true;
   }
 
+  async function claimTokenTransition(
+    invitationId: string,
+    organizationId: string,
+    tokenHash: string,
+    action: "accept" | "resend" | "revoke",
+    actorId: string,
+  ) {
+    try {
+      await db
+        .prepare(
+          "INSERT INTO team_invitation_token_transitions (invitation_id,token_hash,organization_id,action,actor_id,created_at) VALUES (?,?,?,?,?,?)",
+        )
+        .bind(
+          invitationId,
+          tokenHash,
+          organizationId,
+          action,
+          actorId,
+          new Date().toISOString(),
+        )
+        .run();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function releaseAcceptanceClaim(
+    invitationId: string,
+    tokenHash: string,
+    userId: string,
+  ) {
+    await db
+      .prepare(
+        "DELETE FROM team_invitation_token_transitions WHERE invitation_id=? AND token_hash=? AND action='accept' AND actor_id=? AND NOT EXISTS (SELECT 1 FROM team_invitation_acceptances a WHERE a.invitation_id=team_invitation_token_transitions.invitation_id)",
+      )
+      .bind(invitationId, tokenHash, userId)
+      .run();
+  }
+
   return {
     managerAccess,
 
@@ -424,12 +464,36 @@ export function d1TeamInvitations(
 
     async revoke(access: InvitationManagerAccess, invitationId: string) {
       if (!(await manageableInvitation(access, invitationId))) return false;
+      const invitation = await db
+        .prepare(
+          "SELECT token_hash AS tokenHash FROM team_invitations WHERE organization_id=? AND id=? AND status IN ('pending','delivery_failed') AND expired_at IS NULL",
+        )
+        .bind(access.organizationId, invitationId)
+        .first<{ tokenHash: string }>();
+      if (
+        !invitation ||
+        !(await claimTokenTransition(
+          invitationId,
+          access.organizationId,
+          invitation.tokenHash,
+          "revoke",
+          access.userId,
+        ))
+      )
+        return false;
       const now = new Date().toISOString();
       const result = await db
         .prepare(
-          "UPDATE team_invitations SET status='revoked',revoked_by=?,revoked_at=?,updated_at=? WHERE organization_id=? AND id=? AND status IN ('pending','delivery_failed')",
+          "UPDATE team_invitations SET status='revoked',revoked_by=?,revoked_at=?,updated_at=? WHERE organization_id=? AND id=? AND token_hash=? AND status IN ('pending','delivery_failed')",
         )
-        .bind(access.userId, now, now, access.organizationId, invitationId)
+        .bind(
+          access.userId,
+          now,
+          now,
+          access.organizationId,
+          invitationId,
+          invitation.tokenHash,
+        )
         .run();
       if (!result.meta.changes) return false;
       await db
@@ -458,6 +522,17 @@ export function d1TeamInvitations(
         return false;
       if (!options.deliveryEnabled || !options.emailProvider) return false;
       if (!(await manageableInvitation(access, invitationId))) return false;
+      const resendWindow = Math.floor(Date.now() / 30_000);
+      if (
+        !(await claimTokenTransition(
+          invitationId,
+          access.organizationId,
+          `resend-window:${resendWindow}`,
+          "resend",
+          access.userId,
+        ))
+      )
+        return false;
       const invitation = await db
         .prepare(
           "SELECT i.recipient_email AS email,i.role,i.expires_at AS expiresAt,i.token_hash AS tokenHash,o.name AS organizationName FROM team_invitations i JOIN organizations o ON o.id=i.organization_id WHERE i.organization_id=? AND i.id=? AND i.status IN ('pending','delivery_failed') AND i.expired_at IS NULL",
@@ -471,6 +546,16 @@ export function d1TeamInvitations(
           tokenHash: string;
         }>();
       if (!invitation) return false;
+      if (
+        !(await claimTokenTransition(
+          invitationId,
+          access.organizationId,
+          invitation.tokenHash,
+          "resend",
+          access.userId,
+        ))
+      )
+        return false;
       const secret = invitationSecret();
       const hash = await hashSecret(secret);
       const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
@@ -883,6 +968,16 @@ export function d1TeamInvitations(
       if (conflict) return { error: "role_conflict" as const };
       const scope = JSON.parse(invitation.scopeJson) as Scope;
       const now = new Date().toISOString();
+      if (
+        !(await claimTokenTransition(
+          invitation.id,
+          invitation.organizationId,
+          hash,
+          "accept",
+          user.id,
+        ))
+      )
+        return { error: "replayed" as const };
       const statements: D1PreparedStatement[] = [
         db
           .prepare(
@@ -971,12 +1066,16 @@ export function d1TeamInvitations(
       );
       try {
         const results = await db.batch(statements);
-        if (!results[0]?.meta.changes) return { error: "replayed" as const };
+        if (!results[0]?.meta.changes) {
+          await releaseAcceptanceClaim(invitation.id, hash, user.id);
+          return { error: "replayed" as const };
+        }
         return {
           organizationId: invitation.organizationId,
           role: invitation.role,
         };
       } catch {
+        await releaseAcceptanceClaim(invitation.id, hash, user.id);
         return { error: "role_conflict" as const };
       }
     },

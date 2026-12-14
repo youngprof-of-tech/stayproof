@@ -55,6 +55,15 @@ export function d1Evidence(db: D1Database, storage: PrivateStorage) {
       }>();
     if (!row) return null;
     if (!canAccessEvidenceLocation(a, row)) return null;
+    if (a.role === "cleaner") {
+      const activeScope = await db
+        .prepare(
+          "SELECT 1 AS allowed FROM cleaner_profiles cp JOIN cleaner_location_access cla ON cla.organization_id=cp.organization_id AND cla.user_id=cp.user_id WHERE cp.organization_id=? AND cp.user_id=? AND cp.active=1 AND cla.location_id=? AND cla.revoked_at IS NULL LIMIT 1",
+        )
+        .bind(a.organizationId, a.userId, row.locationId)
+        .first<{ allowed: number }>();
+      if (!activeScope) return null;
+    }
     return row;
   }
 
@@ -71,16 +80,16 @@ export function d1Evidence(db: D1Database, storage: PrivateStorage) {
   return {
     async upload(a: Access, jobId: string, input: Upload, key: string) {
       if (a.role !== "cleaner") return { error: "forbidden" } as const;
+      let job = await authorizedJob(a, jobId);
+      if (!job) return { error: "scope" } as const;
       const replay = await db
         .prepare(
-          "SELECT evidence_id AS id FROM evidence_idempotency WHERE organization_id=? AND actor_id=? AND idempotency_key=?",
+          "SELECT ei.evidence_id AS id FROM evidence_idempotency ei JOIN evidence_items e ON e.organization_id=ei.organization_id AND e.id=ei.evidence_id WHERE ei.organization_id=? AND ei.actor_id=? AND ei.idempotency_key=? AND e.cleaning_job_id=?",
         )
-        .bind(a.organizationId, a.userId, key)
+        .bind(a.organizationId, a.userId, key, jobId)
         .first<{ id: string }>();
       if (replay) return { id: replay.id, replayed: true } as const;
-      const job = await authorizedJob(a, jobId);
-      if (!job || job.status !== "in_progress")
-        return { error: "closed" } as const;
+      if (job.status !== "in_progress") return { error: "closed" } as const;
       let item: { id: string; inventoryId: string | null } | null = null;
       if (input.jobItemId) {
         item = await db
@@ -157,6 +166,9 @@ export function d1Evidence(db: D1Database, storage: PrivateStorage) {
       };
       const digests = await Promise.all(buffers.map(sha256));
       const now = new Date().toISOString();
+      job = await authorizedJob(a, jobId);
+      if (!job) return { error: "scope" } as const;
+      if (job.status !== "in_progress") return { error: "closed" } as const;
       try {
         await Promise.all([
           storage.put(keys.original, buffers[0], originalInfo.mediaType),
@@ -166,7 +178,7 @@ export function d1Evidence(db: D1Database, storage: PrivateStorage) {
         await db.batch([
           db
             .prepare(
-              "INSERT INTO evidence_items VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+              "INSERT INTO evidence_items SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM cleaner_profiles cp JOIN cleaner_location_access cla ON cla.organization_id=cp.organization_id AND cla.user_id=cp.user_id WHERE cp.organization_id=? AND cp.user_id=? AND cp.active=1 AND cla.location_id=? AND cla.revoked_at IS NULL)",
             )
             .bind(
               id,
@@ -190,6 +202,9 @@ export function d1Evidence(db: D1Database, storage: PrivateStorage) {
               input.captureOffset ?? null,
               input.priorEvidenceId ?? null,
               correctionRevision,
+              a.organizationId,
+              a.userId,
+              job.locationId,
             ),
           ...(["thumbnail", "display"] as const).map((variant, index) => {
             const info = variant === "thumbnail" ? thumbnailInfo : displayInfo;

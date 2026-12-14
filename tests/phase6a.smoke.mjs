@@ -21,6 +21,18 @@ async function account(name, email = `${randomUUID()}@example.com`) {
 const route = (organizationId, suffix = "") =>
   `/api/organizations/${organizationId}/team-invitations${suffix}`;
 
+function postRaw(path, cookie, data = {}) {
+  return fetch(`${origin}${path}`, {
+    method: "POST",
+    headers: {
+      Origin: origin,
+      Cookie: cookie,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
+}
+
 async function setup(owner, name) {
   const organization = await request("/api/organizations", 201, {
     cookie: owner.cookie,
@@ -421,6 +433,119 @@ test("secure invitation lifecycle provisions existing role models and rejects mi
   assert.deepEqual(
     activity.body.map((item) => item.action),
     ["created", "delivery_succeeded", "resent", "revoked"],
+  );
+
+  // Concurrent resend requests rotate exactly once and preserve one usable token.
+  const doubleResend = await account("Concurrent Resend Recipient");
+  const doubleResendInvite = await invite(
+    owner,
+    setupA,
+    doubleResend.email,
+    "cleaner",
+  );
+  const preResendToken = await token(doubleResend.email);
+  const resendPath = route(
+    setupA.organizationId,
+    `/${doubleResendInvite.body.id}/resend`,
+  );
+  const resendResults = await Promise.all([
+    postRaw(resendPath, owner.cookie),
+    postRaw(resendPath, owner.cookie),
+  ]);
+  assert.deepEqual(
+    resendResults.map((response) => response.status).sort(),
+    [200, 400],
+  );
+  const postResendToken = await token(doubleResend.email);
+  assert.notEqual(preResendToken, postResendToken);
+  await request(
+    `/api/team-invitations/preview?token=${encodeURIComponent(preResendToken)}`,
+    404,
+  );
+  await request(
+    `/api/team-invitations/preview?token=${encodeURIComponent(postResendToken)}`,
+    200,
+  );
+  const resendActivity = await request(
+    route(setupA.organizationId, `/${doubleResendInvite.body.id}/history`),
+    200,
+    { cookie: owner.cookie },
+  );
+  assert.equal(
+    resendActivity.body.filter((item) => item.action === "resent").length,
+    1,
+  );
+
+  // Acceptance and resend race on one token: exactly one transition wins.
+  const acceptResend = await account("Acceptance Resend Recipient");
+  const acceptResendInvite = await invite(
+    owner,
+    setupA,
+    acceptResend.email,
+    "cleaner",
+  );
+  const acceptResendToken = await token(acceptResend.email);
+  const acceptResendResults = await Promise.all([
+    postRaw("/api/team-invitations/accept", acceptResend.cookie, {
+      token: acceptResendToken,
+    }),
+    postRaw(
+      route(setupA.organizationId, `/${acceptResendInvite.body.id}/resend`),
+      owner.cookie,
+    ),
+  ]);
+  assert.deepEqual(
+    acceptResendResults.map((response) => response.status).sort(),
+    [200, 400],
+  );
+  const acceptanceWon = acceptResendResults[0].status === 200;
+  const acceptResendOrganizations = await request("/api/organizations", 200, {
+    cookie: acceptResend.cookie,
+  });
+  assert.equal(
+    acceptResendOrganizations.body.some(
+      (item) => item.id === setupA.organizationId,
+    ),
+    acceptanceWon,
+  );
+
+  // Acceptance and revocation race: no request can both revoke and provision.
+  const acceptRevoke = await account("Acceptance Revocation Recipient");
+  const acceptRevokeInvite = await invite(
+    owner,
+    setupA,
+    acceptRevoke.email,
+    "cleaner",
+  );
+  const acceptRevokeToken = await token(acceptRevoke.email);
+  const acceptRevokeResults = await Promise.all([
+    postRaw("/api/team-invitations/accept", acceptRevoke.cookie, {
+      token: acceptRevokeToken,
+    }),
+    postRaw(
+      route(setupA.organizationId, `/${acceptRevokeInvite.body.id}/revoke`),
+      owner.cookie,
+    ),
+  ]);
+  const acceptRevokeStatuses = acceptRevokeResults.map(
+    (response) => response.status,
+  );
+  assert.equal(
+    acceptRevokeStatuses.filter((status) => status === 200).length,
+    1,
+  );
+  assert.ok(
+    acceptRevokeStatuses.some((status) => status === 400 || status === 404),
+  );
+  const revocationAcceptanceWon = acceptRevokeResults[0].status === 200;
+  const acceptRevokeOrganizations = await request("/api/organizations", 200, {
+    cookie: acceptRevoke.cookie,
+  });
+  assert.equal(
+    acceptRevokeOrganizations.body.some(
+      (item) => item.id === setupA.organizationId,
+    ),
+    revocationAcceptanceWon,
   );
 
   // Expiry and email verification are enforced by the Worker against D1 state.
