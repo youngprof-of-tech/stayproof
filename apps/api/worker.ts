@@ -25,6 +25,7 @@ import { d1Stays } from "./adapters/stays";
 import { d1OperationalOverview } from "./adapters/overview";
 import { d1Maintenance } from "./adapters/maintenance";
 import { d1OwnerViewer } from "./adapters/owner-viewer";
+import { d1TeamInvitations } from "./adapters/team-invitations";
 import {
   stayCreateInput,
   stayTransitionInput,
@@ -74,6 +75,10 @@ import {
   maintenanceWorkInput,
 } from "./maintenance";
 import { ownerViewerGrantInput } from "./owner-viewer";
+import {
+  invitationCreateInput,
+  invitationTokenInput,
+} from "./team-invitations";
 
 interface Env {
   DB: D1Database;
@@ -90,6 +95,7 @@ interface Env {
   AUTH_TOKEN_TTL_SECONDS?: string;
   LOCAL_AUTH_FAST_PATH?: string;
   LOCAL_D1_ISOLATED?: string;
+  INVITATION_EMAIL_ENABLED?: string;
 }
 
 function json(body: unknown, status = 200) {
@@ -115,7 +121,7 @@ function localInbox() {
     ? messages
         .map(
           (message) =>
-            `<li><div><strong>${message.kind === "verification" ? "Verify email" : "Reset password"}</strong><span>${escapeHtml(message.to)}</span><time>${escapeHtml(message.createdAt)}</time></div><a href="/api/auth/dev-inbox/open?id=${encodeURIComponent(message.id)}">Open secure link</a></li>`,
+            `<li><div><strong>${message.kind === "verification" ? "Verify email" : message.kind === "team-invitation" ? "Team invitation" : "Reset password"}</strong><span>${escapeHtml(message.to)}</span><time>${escapeHtml(message.createdAt)}</time></div><a href="/api/auth/dev-inbox/open?id=${encodeURIComponent(message.id)}">Open secure link</a></li>`,
         )
         .join("")
     : "<li class=empty>No captured email yet. Create an account or request a password reset, then refresh.</li>";
@@ -138,6 +144,7 @@ export default {
     const path = new URL(request.url).pathname;
     if (
       !path.startsWith("/api/auth/") &&
+      !path.startsWith("/api/team-invitations") &&
       path !== "/api/organizations" &&
       !path.startsWith("/api/organizations/")
     ) {
@@ -202,6 +209,18 @@ export default {
         : env.RESEND_API_KEY && env.AUTH_EMAIL_FROM
           ? resendEmailProvider(env.RESEND_API_KEY, env.AUTH_EMAIL_FROM)
           : null;
+      const invitationDeliveryEnabled = Boolean(
+        emailProvider &&
+        (captureEnabled ||
+          (env.INVITATION_EMAIL_ENABLED === "true" &&
+            Boolean(env.AUTH_EMAIL_FROM) &&
+            !env.AUTH_EMAIL_FROM?.toLowerCase().includes("@resend.dev"))),
+      );
+      const invitations = d1TeamInvitations(env.DB, {
+        emailProvider,
+        deliveryEnabled: invitationDeliveryEnabled,
+        baseUrl: baseURL.origin,
+      });
       const sendEmail = (
         kind: "verification" | "password-reset",
         to: string,
@@ -329,7 +348,11 @@ export default {
           const query = new URL(request.url).searchParams;
           const email = query.get("email") ?? "";
           const kind = query.get("kind");
-          if (kind !== "verification" && kind !== "password-reset")
+          if (
+            kind !== "verification" &&
+            kind !== "password-reset" &&
+            kind !== "team-invitation"
+          )
             return json({ error: "Not found." }, 404);
           const message = takeCapturedEmail(email, kind);
           return message
@@ -449,6 +472,20 @@ export default {
         return result;
       }
 
+      if (
+        path === "/api/team-invitations/preview" &&
+        request.method === "GET"
+      ) {
+        const token = new URL(request.url).searchParams.get("token") ?? "";
+        const parsed = invitationTokenInput.safeParse({ token });
+        if (!parsed.success)
+          return json({ error: "Invitation not found." }, 404);
+        const preview = await invitations.preview(parsed.data.token);
+        return preview
+          ? json(preview)
+          : json({ error: "Invitation not found." }, 404);
+      }
+
       const session = await auth.api.getSession({
         headers: authenticationHeaders(request, local),
       });
@@ -461,6 +498,52 @@ export default {
           },
           403,
         );
+      if (
+        path === "/api/team-invitations/accept" &&
+        request.method === "POST"
+      ) {
+        const input = invitationTokenInput.safeParse(
+          await request.json().catch(() => null),
+        );
+        if (!input.success)
+          return json({ error: "Invitation not found." }, 404);
+        const result = await invitations.accept(
+          {
+            id: session.user.id,
+            email: session.user.email,
+            verified: session.user.emailVerified,
+          },
+          input.data.token,
+        );
+        if ("error" in result) {
+          const messages: Record<string, string> = {
+            wrong_email:
+              "Sign in with the verified email address that received this invitation.",
+            expired:
+              "This invitation has expired. Ask the manager to resend it.",
+            revoked: "This invitation has been revoked.",
+            accepted: "This invitation has already been accepted.",
+            replayed: "This invitation has already been used.",
+            role_conflict:
+              "This account already has a conflicting role in the organization.",
+            delivery_failed: "This invitation was not delivered successfully.",
+            unverified: "Verify your email before accepting this invitation.",
+          };
+          return json(
+            {
+              error:
+                messages[result.error as keyof typeof messages] ??
+                "Invitation not found.",
+            },
+            result.error === "wrong_email" || result.error === "unverified"
+              ? 403
+              : result.error === "role_conflict"
+                ? 409
+                : 400,
+          );
+        }
+        return json(result);
+      }
       const organizations = d1Organizations(env.DB);
       if (path === "/api/organizations" && request.method === "GET") {
         return json(await organizations.list(session.user.id));
@@ -478,6 +561,72 @@ export default {
           { id: await organizations.create(session.user.id, input.data) },
           201,
         );
+      }
+      const invitationMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/team-invitations(?:\/([^/]+)\/(revoke|resend|history))?$/,
+      );
+      if (invitationMatch) {
+        const organizationId = decodeURIComponent(invitationMatch[1]);
+        const invitationId = invitationMatch[2]
+          ? decodeURIComponent(invitationMatch[2])
+          : null;
+        const action = invitationMatch[3] ?? null;
+        const access = await invitations.managerAccess(
+          session.user.id,
+          organizationId,
+        );
+        if (!access) return json({ error: "Team management not found." }, 404);
+        if (request.method === "GET" && !invitationId)
+          return json({
+            ...(await invitations.list(access)),
+            configuration: await invitations.configuration(),
+          });
+        if (request.method === "POST" && !invitationId) {
+          const input = invitationCreateInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!input.success)
+            return json(
+              { error: "Check the email, role and access scope." },
+              400,
+            );
+          const result = await invitations.create(access, input.data);
+          if ("error" in result) {
+            const messages = {
+              delivery_not_configured:
+                "Invitation email delivery requires a verified sender domain.",
+              invalid_scope:
+                "Select locations or apartments in your access scope.",
+              role_conflict:
+                "This account already has access to this organization.",
+              duplicate: "A pending invitation already exists for this email.",
+            } as const;
+            return json(
+              {
+                error:
+                  messages[result.error as keyof typeof messages] ??
+                  "Invitation could not be created.",
+              },
+              result.error === "delivery_not_configured" ? 503 : 409,
+            );
+          }
+          return json(result, 201);
+        }
+        if (request.method === "POST" && invitationId && action === "revoke")
+          return (await invitations.revoke(access, invitationId))
+            ? json({ revoked: true })
+            : json({ error: "Pending invitation not found." }, 404);
+        if (request.method === "POST" && invitationId && action === "resend")
+          return (await invitations.resend(access, invitationId))
+            ? json({ resent: true })
+            : json({ error: "Invitation could not be resent." }, 400);
+        if (request.method === "GET" && invitationId && action === "history") {
+          const history = await invitations.history(access, invitationId);
+          return history
+            ? json(history)
+            : json({ error: "Invitation not found." }, 404);
+        }
+        return json({ error: "Method not allowed." }, 405);
       }
       const ownerViewerEvidenceMatch = path.match(
         /^\/api\/organizations\/([^/]+)\/owner-viewer\/evidence\/(cleaning|stay)\/([^/]+)\/(thumbnail|display)$/,
@@ -1632,7 +1781,11 @@ export default {
     } catch (error) {
       console.error(
         "StayProof request failed",
-        error instanceof Error ? error.name : "UnknownError",
+        error instanceof Error
+          ? env.APP_ENV === "production"
+            ? error.name
+            : `${error.name}: ${error.message}`
+          : "UnknownError",
       );
       return json({ error: "Request could not be completed." }, 500);
     }

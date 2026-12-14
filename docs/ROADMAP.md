@@ -15,6 +15,7 @@ Each phase requires a separately approved implementation prompt.
 | 5A    | manager operational overview                        | real scoped counts, filters, action links and authorization tests pass         |
 | 5B    | maintenance and asset repair accountability         | assigned repair, private evidence and independent verification pass tests      |
 | 5C+   | Owner Viewer and later oversight                    | separately approved read-only oversight passes authorization tests             |
+| 6A    | secure team onboarding and scoped invitations       | expiring single-use acceptance and role-specific access pass security tests    |
 | Later | Guard Lite simulation, then hardware pilots         | existing inventory is reused and device integrity is demonstrated              |
 
 Phase 3A implements locations, optional buildings, units, rooms/shared areas and scoped manager assignments. Phase 3B implements the six persistent inventory kinds, including shared facilities and service links. Images, inspections, cleaning workflows, dashboards, QR codes, billing and hardware remain excluded.
@@ -26,3 +27,5 @@ Phase 5 introduces the separate Owner Viewer only after the authorization, evide
 ## Current release status
 
 Phase 4C is deployed to Cloudflare staging and the product owner accepted the workflows personally tested on 2026-12-01. Automated authorization coverage remains recorded separately from that manual acceptance. Phase 5A is implemented, locally validated and deployed to the existing Cloudflare staging Worker from `phase-5a/manager-operational-overview`; product-owner Phase 5A acceptance remains pending. Phase 5B maintenance is implemented, locally validated, pushed in draft PR #19 and deployed to the existing staging Worker on 2026-12-03. Public/security live checks passed; authenticated staging workflow and product-owner acceptance remain pending. Phase 5C Owner Viewer is implemented, locally validated, pushed in draft PR #20 and deployed to the existing staging Worker on 2026-12-04. Its backup, additive migration and public/security checks passed; authenticated workflow verification and human acceptance remain pending.
+
+Phase 6A implements secure invitations for Cleaners, Maintenance technicians and Property Owner Viewers by reusing their existing access models. Location Manager invitations remain deferred until the membership and location-assignment transition can be made atomic without broadening access. External staging delivery remains disabled until a verified sender domain is configured and explicitly enabled. Phase 5A, 5B and 5C human acceptance remains pending.

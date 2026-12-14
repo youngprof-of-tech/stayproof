@@ -119,3 +119,9 @@ Maintenance jobs reference an existing asset, fixture or facility ID. Optimistic
 `apps/api/adapters/owner-viewer.ts` owns the D1/private-storage read model for property-owner oversight. Viewer scope comes from active unit grants rather than organization membership or browser claims. Manager grant management reuses existing owner/admin/manager location scope, while viewer queries accept only the resolved unit IDs and bounded limits.
 
 The owner dashboard is a sanitized projection over existing portfolio, inventory, cleaning, stay, discrepancy and maintenance records. It does not create a parallel operational model. Evidence delivery reauthorizes the active grant and exposes only stored thumbnail/display variants for approved workflows; opaque R2 keys and originals remain private.
+
+## Phase 6A team invitation implementation
+
+`apps/api/team-invitations.ts` defines provider-neutral invitation inputs and access contracts. `apps/api/adapters/team-invitations.ts` translates those contracts to D1 and the existing transactional-email port. Acceptance provisions the existing cleaner profile, maintenance worker/location or Owner Viewer grant records instead of creating parallel memberships.
+
+Bearer secrets use 256 bits of Web Crypto randomness. D1 stores only their SHA-256 digest. Acceptance uses conditional writes plus a unique acceptance guard so revocation, expiry, replay and concurrent requests cannot create two logical grants. Resend rotates the digest before delivery, immediately invalidating the previous link.

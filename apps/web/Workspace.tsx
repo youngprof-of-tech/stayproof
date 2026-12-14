@@ -13,6 +13,7 @@ import {
   Package,
   Plus,
   UserRound,
+  UsersRound,
   ShieldCheck,
   Wrench,
   X,
@@ -36,6 +37,7 @@ import { Stays } from "./Stays";
 import { Overview } from "./Overview";
 import { Maintenance } from "./Maintenance";
 import { OwnerViewer } from "./OwnerViewer";
+import { Team } from "./Team";
 
 type User = { name: string; email: string; emailVerified: boolean };
 type AuthView =
@@ -55,7 +57,16 @@ type WorkspaceDestination =
   | "stays"
   | "cleaning"
   | "maintenance"
-  | "owner-access";
+  | "owner-access"
+  | "team";
+
+type InvitationPreview = {
+  organizationName: string;
+  role: string;
+  expiresAt: string;
+  status: string;
+  maskedEmail: string;
+};
 
 async function api<T>(path: string, data?: object): Promise<T> {
   const response = await fetch(
@@ -135,26 +146,34 @@ export function Workspace() {
   const [stays, setStays] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
   const [ownerViewer, setOwnerViewer] = useState(false);
+  const [team, setTeam] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const moreDialogRef = useRef<HTMLDivElement>(null);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
+  const [invitationToken, setInvitationToken] = useState(
+    new URLSearchParams(location.search).get("invitation") ?? "",
+  );
+  const [invitationPreview, setInvitationPreview] =
+    useState<InvitationPreview | null>(null);
 
-  const destination: WorkspaceDestination = ownerViewer
-    ? "owner-access"
-    : maintenance
-      ? "maintenance"
-      : stays
-        ? "stays"
-        : cleaning
-          ? "cleaning"
-          : inventory
-            ? "inventory"
-            : properties
-              ? "properties"
-              : "overview";
+  const destination: WorkspaceDestination = team
+    ? "team"
+    : ownerViewer
+      ? "owner-access"
+      : maintenance
+        ? "maintenance"
+        : stays
+          ? "stays"
+          : cleaning
+            ? "cleaning"
+            : inventory
+              ? "inventory"
+              : properties
+                ? "properties"
+                : "overview";
 
   function navigate(destination: WorkspaceDestination) {
     setOverview(destination === "overview");
@@ -164,6 +183,7 @@ export function Workspace() {
     setCleaning(destination === "cleaning");
     setMaintenance(destination === "maintenance");
     setOwnerViewer(destination === "owner-access");
+    setTeam(destination === "team");
     setMoreOpen(false);
   }
 
@@ -221,8 +241,11 @@ export function Workspace() {
     setStays(false);
     setMaintenance(organization.role === "maintenance");
     setOwnerViewer(organization.role === "owner_viewer");
+    setTeam(false);
     setMoreOpen(false);
-    history.replaceState(null, "", "?organization=" + encodeURIComponent(id));
+    const params = new URLSearchParams({ organization: id });
+    if (invitationToken) params.set("invitation", invitationToken);
+    history.replaceState(null, "", `?${params}`);
   }
   async function refresh(
     preferred = new URLSearchParams(location.search).get("organization"),
@@ -239,6 +262,16 @@ export function Workspace() {
     return session;
   }
   useEffect(() => {
+    if (invitationToken)
+      fetch(
+        `/api/team-invitations/preview?token=${encodeURIComponent(invitationToken)}`,
+      )
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Invitation not found.");
+          return (await response.json()) as InvitationPreview;
+        })
+        .then(setInvitationPreview)
+        .catch(() => setInvitationPreview(null));
     fetch("/api/auth/security-config")
       .then(
         async (response) =>
@@ -282,6 +315,12 @@ export function Workspace() {
     </button>
   );
   const register = authView === "register";
+  function callbackUrl(auth: string) {
+    const url = new URL(location.origin);
+    url.searchParams.set("auth", auth);
+    if (invitationToken) url.searchParams.set("invitation", invitationToken);
+    return url.toString();
+  }
   const authTitle =
     authView === "forgot"
       ? "Reset your password"
@@ -311,6 +350,21 @@ export function Workspace() {
         </div>
       ) : !user ? (
         <>
+          {invitationPreview && (
+            <div className="invitation-notice" role="status">
+              <Mail size={20} />
+              <div>
+                <strong>
+                  Invitation to {invitationPreview.organizationName}
+                </strong>
+                <p>
+                  Sign in or create and verify the invited account (
+                  {invitationPreview.maskedEmail}). Opening this link alone does
+                  not grant access.
+                </p>
+              </div>
+            </div>
+          )}
           <div className="form-heading">
             <p className="eyebrow">Secure account access</p>
             <h2 id="workspace-title">{authTitle}</h2>
@@ -377,7 +431,7 @@ export function Workspace() {
                       void run(async () => {
                         await api("auth/send-verification-email", {
                           email: pendingEmail,
-                          callbackURL: `${location.origin}/?auth=verified`,
+                          callbackURL: callbackUrl("verified"),
                           turnstileToken,
                         });
                       })
@@ -433,7 +487,7 @@ export function Workspace() {
                       {
                         ...values,
                         callbackURL: register
-                          ? `${location.origin}/?auth=verified`
+                          ? callbackUrl("verified")
                           : undefined,
                         turnstileToken: register ? turnstileToken : undefined,
                       },
@@ -667,12 +721,27 @@ export function Workspace() {
                   active.role,
                 ) && (
                   <button
+                    className={`nav-secondary ${team ? "active" : ""}`}
+                    aria-current={team ? "page" : undefined}
+                    onClick={() => navigate("team")}
+                  >
+                    <UsersRound size={18} /> Team
+                  </button>
+                )}
+              {active &&
+                !["cleaner", "maintenance", "owner_viewer"].includes(
+                  active.role,
+                ) && (
+                  <button
                     ref={moreButtonRef}
-                    className={`mobile-more-trigger ${["inventory", "maintenance", "owner-access"].includes(destination) ? "active" : ""}`}
+                    className={`mobile-more-trigger ${["inventory", "maintenance", "owner-access", "team"].includes(destination) ? "active" : ""}`}
                     aria-current={
-                      ["inventory", "maintenance", "owner-access"].includes(
-                        destination,
-                      )
+                      [
+                        "inventory",
+                        "maintenance",
+                        "owner-access",
+                        "team",
+                      ].includes(destination)
                         ? "page"
                         : undefined
                     }
@@ -761,6 +830,17 @@ export function Workspace() {
                       <small>Read-only property oversight</small>
                     </span>
                   </button>
+                  <button
+                    className={team ? "active" : ""}
+                    aria-current={team ? "page" : undefined}
+                    onClick={() => navigate("team")}
+                  >
+                    <UsersRound size={21} />
+                    <span>
+                      <strong>Team &amp; Invitations</strong>
+                      <small>Invite and review individual access</small>
+                    </span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -806,6 +886,41 @@ export function Workspace() {
                 {error}
               </p>
             )}
+            {invitationPreview && invitationToken && (
+              <div className="invitation-acceptance-card">
+                <div>
+                  <p className="eyebrow">Pending invitation</p>
+                  <h3>Join {invitationPreview.organizationName}</h3>
+                  <p>
+                    Accept as {invitationPreview.role.replaceAll("_", " ")}. The
+                    approved role and property scope are applied only after this
+                    confirmation.
+                  </p>
+                </div>
+                <button
+                  className="button primary-button"
+                  disabled={busy || invitationPreview.status !== "pending"}
+                  onClick={() =>
+                    void run(async () => {
+                      const result = await api<{ organizationId: string }>(
+                        "team-invitations/accept",
+                        { token: invitationToken },
+                      );
+                      setInvitationToken("");
+                      setInvitationPreview(null);
+                      history.replaceState(
+                        null,
+                        "",
+                        `?organization=${encodeURIComponent(result.organizationId)}`,
+                      );
+                      await refresh(result.organizationId);
+                    })
+                  }
+                >
+                  Accept invitation
+                </button>
+              </div>
+            )}
             {memberships.length > 0 && (
               <label className="select-field">
                 <span>Organization</span>
@@ -831,7 +946,9 @@ export function Workspace() {
                 </span>
               </label>
             )}
-            {ownerViewer && active ? (
+            {team && active ? (
+              <Team organization={active} />
+            ) : ownerViewer && active ? (
               <OwnerViewer organization={active} />
             ) : overview && active ? (
               <Overview

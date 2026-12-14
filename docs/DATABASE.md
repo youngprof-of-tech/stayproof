@@ -59,3 +59,7 @@ Migration `0012_maintenance_accountability.sql` adds dedicated maintenance worke
 ## Phase 5C Owner Viewer
 
 Migration `0013_owner_viewer.sql` adds unit-level Owner Viewer grants and append-oriented grant/revoke events. It does not modify the administrative membership role constraint. Active grants have a partial uniqueness rule per organization, viewer and unit; user-scope and unit-scope indexes keep authorization queries bounded. Revocation retains the grant row, actor and server time so access history is not erased.
+
+## Phase 6A team invitations
+
+Migration `0014_team_invitations.sql` adds scoped invitations, a unique single-acceptance guard and append-oriented invitation events. It is additive and leaves memberships, worker profiles, Owner Viewer grants and their history unchanged. Pending recipient uniqueness prevents conflicting simultaneous invitations in one organization. Only token digests are persisted; raw bearer secrets exist only in the outbound email action URL.
