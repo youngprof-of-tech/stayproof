@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { Membership } from "../api/organizations";
 
 type Dashboard = {
+  canConfigure: boolean;
   program: null | Record<string, unknown>;
   units: Array<{
     id: string;
@@ -228,95 +229,112 @@ export function ResponsibleStay({
             </span>
           </div>
           <div className="responsible-grid">
-            <form
-              onSubmit={(event) =>
-                void submit(event, async (data) => {
-                  await request(
-                    `${base}/participations/${selected.id}/readings`,
-                    {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        stage: data.get("stage"),
-                        meterIdentity: data.get("meterIdentity"),
-                        readingValue: data.get("readingValue")
-                          ? Number(data.get("readingValue"))
-                          : null,
-                        readingUnit: data.get("readingUnit"),
-                        capturedAt: new Date(
-                          String(data.get("capturedAt")),
-                        ).toISOString(),
-                        reliability: data.get("reliability"),
-                        note: String(data.get("note") || "") || undefined,
-                        evidenceId:
-                          String(data.get("evidenceId") || "") || null,
-                      }),
-                    },
-                  );
-                  setNotice("Meter observation recorded.");
-                  await open(selected.id);
-                })
-              }
-            >
-              <h5>
-                <Gauge size={18} /> Record meter observation
-              </h5>
-              <label>
-                Stage
-                <select name="stage">
-                  <option value="opening">Opening</option>
-                  <option value="closing">Closing</option>
-                </select>
-              </label>
-              <label>
-                Meter identity
-                <input name="meterIdentity" required maxLength={160} />
-              </label>
-              <label>
-                Reading
-                <input name="readingValue" type="number" min="0" step="0.001" />
-              </label>
-              <label>
-                Unit
-                <select name="readingUnit">
-                  <option>kWh</option>
-                  <option>Wh</option>
-                </select>
-              </label>
-              <label>
-                Capture time
-                <input name="capturedAt" type="datetime-local" required />
-              </label>
-              <label>
-                Reliability
-                <select name="reliability">
-                  <option value="reliable">Reliable apartment meter</option>
-                  <option value="missing">Missing</option>
-                  <option value="invalid">Invalid</option>
-                  <option value="disputed">Disputed</option>
-                  <option value="shared_meter">Shared meter</option>
-                  <option value="outage_affected">Outage affected</option>
-                  <option value="generator_affected">Generator affected</option>
-                </select>
-              </label>
-              <label>
-                Existing private photo
-                <select name="evidenceId">
-                  <option value="">No linked photograph</option>
-                  {selected.evidence.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {title(item.phase)} ·{" "}
-                      {new Date(item.serverReceivedAt).toLocaleString()}
+            {dashboard.canConfigure ? (
+              <form
+                onSubmit={(event) =>
+                  void submit(event, async (data) => {
+                    await request(
+                      `${base}/participations/${selected.id}/readings`,
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          stage: data.get("stage"),
+                          meterIdentity: data.get("meterIdentity"),
+                          readingValue: data.get("readingValue")
+                            ? Number(data.get("readingValue"))
+                            : null,
+                          readingUnit: data.get("readingUnit"),
+                          capturedAt: new Date(
+                            String(data.get("capturedAt")),
+                          ).toISOString(),
+                          reliability: data.get("reliability"),
+                          note: String(data.get("note") || "") || undefined,
+                          evidenceId:
+                            String(data.get("evidenceId") || "") || null,
+                        }),
+                      },
+                    );
+                    setNotice("Meter observation recorded.");
+                    await open(selected.id);
+                  })
+                }
+              >
+                <h5>
+                  <Gauge size={18} /> Record meter observation
+                </h5>
+                <label>
+                  Stage
+                  <select name="stage">
+                    <option value="opening">Opening</option>
+                    <option value="closing">Closing</option>
+                  </select>
+                </label>
+                <label>
+                  Meter identity
+                  <input name="meterIdentity" required maxLength={160} />
+                </label>
+                <label>
+                  Reading
+                  <input
+                    name="readingValue"
+                    type="number"
+                    min="0"
+                    step="0.001"
+                  />
+                </label>
+                <label>
+                  Unit
+                  <select name="readingUnit">
+                    <option>kWh</option>
+                    <option>Wh</option>
+                  </select>
+                </label>
+                <label>
+                  Capture time
+                  <input name="capturedAt" type="datetime-local" required />
+                </label>
+                <label>
+                  Reliability
+                  <select name="reliability">
+                    <option value="reliable">Reliable apartment meter</option>
+                    <option value="missing">Missing</option>
+                    <option value="invalid">Invalid</option>
+                    <option value="disputed">Disputed</option>
+                    <option value="shared_meter">Shared meter</option>
+                    <option value="outage_affected">Outage affected</option>
+                    <option value="generator_affected">
+                      Generator affected
                     </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Note
-                <textarea name="note" maxLength={2000} />
-              </label>
-              <button disabled={busy}>Record observation</button>
-            </form>
+                  </select>
+                </label>
+                <label>
+                  Existing private photo
+                  <select name="evidenceId">
+                    <option value="">No linked photograph</option>
+                    {selected.evidence.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {title(item.phase)} ·{" "}
+                        {new Date(item.serverReceivedAt).toLocaleString()}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Note
+                  <textarea name="note" maxLength={2000} />
+                </label>
+                <button disabled={busy}>Record observation</button>
+              </form>
+            ) : (
+              <article className="responsible-detail">
+                <h4>Programme configuration</h4>
+                <p>
+                  Only company administrators can change organisation-wide pilot
+                  rules or participating apartments.
+                </p>
+              </article>
+            )}
 
             <form
               onSubmit={(event) =>

@@ -1299,7 +1299,11 @@ export default {
                       ? "Programme settings changed. Refresh and retry."
                       : "Programme configuration is invalid or out of scope.",
                 },
-                value.error === "conflict" ? 409 : 400,
+                value.error === "conflict"
+                  ? 409
+                  : value.error === "forbidden"
+                    ? 403
+                    : 400,
               )
             : json(value);
         }

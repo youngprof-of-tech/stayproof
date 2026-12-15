@@ -15,6 +15,20 @@ export type ResponsibleStayAccess = {
 const now = () => new Date().toISOString();
 const permits = (access: ResponsibleStayAccess, locationId: string) =>
   access.locationIds === null || access.locationIds.includes(locationId);
+const canConfigure = (access: ResponsibleStayAccess) =>
+  access.role === "owner" || access.role === "admin";
+const appliesAt = (
+  effectiveFrom: unknown,
+  effectiveUntil: unknown,
+  value: unknown,
+) => {
+  const instant = Date.parse(String(value ?? ""));
+  const start = Date.parse(String(effectiveFrom ?? ""));
+  const end = effectiveUntil ? Date.parse(String(effectiveUntil)) : Infinity;
+  return Number.isFinite(instant) && instant >= start && instant < end;
+};
+const readingInWh = (value: unknown, unit: unknown) =>
+  Number(value) * (unit === "kWh" ? 1000 : 1);
 
 async function fingerprint(value: unknown) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -127,6 +141,37 @@ export function d1ResponsibleStay(db: D1Database) {
     };
   }
 
+  async function meterState(organizationId: string, participationId: string) {
+    const readings = await db
+      .prepare(
+        "SELECT stage,meter_identity AS meterIdentity,reading_value AS readingValue,reading_unit AS readingUnit,captured_at AS capturedAt,reliability,evidence_id AS evidenceId FROM responsible_stay_meter_readings WHERE organization_id=? AND participation_id=? ORDER BY stage",
+      )
+      .bind(organizationId, participationId)
+      .all<Record<string, unknown>>();
+    const opening = readings.results.find((row) => row.stage === "opening");
+    const closing = readings.results.find((row) => row.stage === "closing");
+    const comparable =
+      opening?.reliability === "reliable" &&
+      closing?.reliability === "reliable" &&
+      String(opening.meterIdentity).trim().toLocaleLowerCase() ===
+        String(closing.meterIdentity).trim().toLocaleLowerCase() &&
+      ["Wh", "kWh"].includes(String(opening.readingUnit)) &&
+      ["Wh", "kWh"].includes(String(closing.readingUnit)) &&
+      Date.parse(String(opening.capturedAt)) <=
+        Date.parse(String(closing.capturedAt));
+    const openingWh = comparable
+      ? readingInWh(opening?.readingValue, opening?.readingUnit)
+      : NaN;
+    const closingWh = comparable
+      ? readingInWh(closing?.readingValue, closing?.readingUnit)
+      : NaN;
+    return {
+      readings: readings.results,
+      consumptionWh:
+        comparable && closingWh >= openingWh ? closingWh - openingWh : null,
+    };
+  }
+
   return {
     access,
     async dashboard(a: ResponsibleStayAccess) {
@@ -155,6 +200,12 @@ export function d1ResponsibleStay(db: D1Database) {
         )
         .bind(a.organizationId, ...(a.locationIds ?? []))
         .all<Record<string, unknown>>();
+      const totalRows = await db
+        .prepare(
+          `SELECT p.status,COUNT(*) AS count FROM responsible_stay_participations p JOIN guest_stays s ON s.organization_id=p.organization_id AND s.id=p.stay_id WHERE p.organization_id=? ${a.locationIds === null ? "" : `AND s.location_id IN (${a.locationIds.map(() => "?").join(",") || "NULL"})`} GROUP BY p.status`,
+        )
+        .bind(a.organizationId, ...(a.locationIds ?? []))
+        .all<{ status: string; count: number }>();
       const availableStays = current
         ? await db
             .prepare(
@@ -164,16 +215,20 @@ export function d1ResponsibleStay(db: D1Database) {
             .all()
         : { results: [] };
       const counts: Record<string, number> = {};
-      for (const row of rows.results)
-        counts[String(row.status)] = (counts[String(row.status)] ?? 0) + 1;
+      for (const row of totalRows.results)
+        counts[row.status] = Number(row.count);
       return {
+        canConfigure: canConfigure(a),
         program: current,
         units: units.results,
         availableUnits: availableUnits.results,
         availableStays: availableStays.results,
         participations: rows.results,
         counts: {
-          participating: rows.results.length,
+          participating: Object.values(counts).reduce(
+            (total, count) => total + count,
+            0,
+          ),
           pendingReview:
             (counts.pending_review ?? 0) + (counts.evidence_incomplete ?? 0),
           approvedRewards:
@@ -189,6 +244,7 @@ export function d1ResponsibleStay(db: D1Database) {
       a: ResponsibleStayAccess,
       input: ResponsibleStayProgramInput,
     ) {
+      if (!canConfigure(a)) return { error: "forbidden" } as const;
       if (input.energyTargetValue !== null && input.energyTargetUnit === null)
         return { error: "target" } as const;
       if (
@@ -302,13 +358,18 @@ export function d1ResponsibleStay(db: D1Database) {
         )
         .bind(a.organizationId, a.userId, key)
         .first<{ fingerprint: string; id: string }>();
-      if (replay)
-        return replay.fingerprint === hash
+      if (replay) {
+        if (replay.fingerprint !== hash)
+          return { error: "idempotency" } as const;
+        const authorized = await participation(a, replay.id);
+        return authorized
           ? { id: replay.id, replayed: true }
-          : ({ error: "idempotency" } as const);
+          : ({ error: "scope" } as const);
+      }
       const current = await program(a);
       if (!current || !Number(current.enabled))
         return { error: "disabled" } as const;
+      if (!input.voluntaryAgreement) return { error: "agreement" } as const;
       const stay = await scopedStay(a, input.stayId);
       if (!stay || ["completed", "cancelled"].includes(String(stay.status)))
         return { error: "scope" } as const;
@@ -319,6 +380,13 @@ export function d1ResponsibleStay(db: D1Database) {
         .bind(a.organizationId, current.id, stay.unitId)
         .first();
       if (!participatingUnit) return { error: "unit" } as const;
+      const applicableRule = await db
+        .prepare(
+          "SELECT id FROM responsible_stay_rule_versions WHERE organization_id=? AND program_id=? AND effective_from<=? AND (effective_until IS NULL OR effective_until>?) ORDER BY version_number DESC LIMIT 1",
+        )
+        .bind(a.organizationId, current.id, input.informedAt, input.informedAt)
+        .first<{ id: string }>();
+      if (!applicableRule) return { error: "dates" } as const;
       const id = crypto.randomUUID();
       const time = now();
       try {
@@ -332,7 +400,7 @@ export function d1ResponsibleStay(db: D1Database) {
               a.organizationId,
               current.id,
               input.stayId,
-              current.ruleVersionId,
+              applicableRule.id,
               input.informedAt,
               a.userId,
               input.voluntaryAgreement ? 1 : 0,
@@ -378,13 +446,8 @@ export function d1ResponsibleStay(db: D1Database) {
     async detail(a: ResponsibleStayAccess, id: string) {
       const target = await participation(a, id);
       if (!target) return null;
-      const [readings, reviews, evidence, state] = await Promise.all([
-        db
-          .prepare(
-            "SELECT id,stage,meter_identity AS meterIdentity,reading_value AS readingValue,reading_unit AS readingUnit,captured_at AS capturedAt,reliability,note,evidence_id AS evidenceId,recorded_at AS recordedAt FROM responsible_stay_meter_readings WHERE organization_id=? AND participation_id=? ORDER BY stage",
-          )
-          .bind(a.organizationId, id)
-          .all(),
+      const [meter, reviews, evidence, state] = await Promise.all([
+        meterState(a.organizationId, id),
         db
           .prepare(
             "SELECT id,from_status AS fromStatus,to_status AS toStatus,reason,reward_type AS rewardType,reward_amount_minor AS rewardAmountMinor,external_reference AS externalReference,reviewed_at AS reviewedAt FROM responsible_stay_reviews WHERE organization_id=? AND participation_id=? ORDER BY reviewed_at,id",
@@ -399,24 +462,11 @@ export function d1ResponsibleStay(db: D1Database) {
           .all(),
         evidenceState(a.organizationId, target.stay_id),
       ]);
-      const opening = readings.results.find(
-        (row) => (row as { stage: string }).stage === "opening",
-      ) as Record<string, unknown> | undefined;
-      const closing = readings.results.find(
-        (row) => (row as { stage: string }).stage === "closing",
-      ) as Record<string, unknown> | undefined;
-      let consumption: number | null = null;
-      if (
-        opening?.reliability === "reliable" &&
-        closing?.reliability === "reliable" &&
-        opening.readingUnit === closing.readingUnit &&
-        Number(closing.readingValue) >= Number(opening.readingValue)
-      )
-        consumption =
-          Number(closing.readingValue) - Number(opening.readingValue);
+      const consumption =
+        meter.consumptionWh === null ? null : meter.consumptionWh / 1000;
       return {
         ...target,
-        readings: readings.results,
+        readings: meter.readings,
         reviews: reviews.results,
         evidence: evidence.results,
         evidenceState: state,
@@ -438,11 +488,18 @@ export function d1ResponsibleStay(db: D1Database) {
       )
         return { error: "evidence" } as const;
       if (input.evidenceId) {
+        const expectedPhase =
+          input.stage === "opening" ? "pre_checkin" : "post_checkout";
         const allowed = await db
           .prepare(
-            "SELECT 1 FROM stay_inspection_evidence e JOIN stay_inspections i ON i.organization_id=e.organization_id AND i.id=e.inspection_id WHERE e.organization_id=? AND e.id=? AND i.stay_id=?",
+            "SELECT 1 FROM stay_inspection_evidence e JOIN stay_inspections i ON i.organization_id=e.organization_id AND i.id=e.inspection_id WHERE e.organization_id=? AND e.id=? AND i.stay_id=? AND i.phase=?",
           )
-          .bind(a.organizationId, input.evidenceId, target.stay_id)
+          .bind(
+            a.organizationId,
+            input.evidenceId,
+            target.stay_id,
+            expectedPhase,
+          )
           .first();
         if (!allowed) return { error: "evidence" } as const;
       }
@@ -528,12 +585,37 @@ export function d1ResponsibleStay(db: D1Database) {
       if (!transitions[from]?.includes(input.status))
         return { error: "transition" } as const;
       const state = await evidenceState(a.organizationId, target.stay_id);
+      const participationValid =
+        Number(target.voluntary_agreement) === 1 &&
+        appliesAt(
+          target.effectiveFrom,
+          target.effectiveUntil,
+          target.agreed_at,
+        );
       if (
-        input.status === "eligible" &&
-        (!state.preCheckinSubmitted ||
+        [
+          "eligible",
+          "approved_external_fulfilment",
+          "externally_fulfilled",
+        ].includes(input.status) &&
+        (!participationValid ||
+          !state.preCheckinSubmitted ||
           !state.postCheckoutSubmitted ||
           state.unresolvedDiscrepancies > 0 ||
           state.qrItemsRequiringReview > 0)
+      )
+        return { error: "incomplete" } as const;
+      const meter = await meterState(a.organizationId, participationId);
+      if (
+        [
+          "eligible",
+          "approved_external_fulfilment",
+          "externally_fulfilled",
+        ].includes(input.status) &&
+        target.energyTargetValue !== null &&
+        (meter.consumptionWh === null ||
+          meter.consumptionWh >
+            readingInWh(target.energyTargetValue, target.energyTargetUnit))
       )
         return { error: "incomplete" } as const;
       if (
@@ -545,25 +627,27 @@ export function d1ResponsibleStay(db: D1Database) {
         return { error: "reward" } as const;
       if (input.status === "externally_fulfilled" && !input.externalReference)
         return { error: "reference" } as const;
+      if (input.status === "externally_fulfilled") {
+        const approval = await db
+          .prepare(
+            "SELECT reward_type AS rewardType,reward_amount_minor AS rewardAmountMinor FROM responsible_stay_reviews WHERE organization_id=? AND participation_id=? AND to_status='approved_external_fulfilment' ORDER BY reviewed_at DESC,id DESC LIMIT 1",
+          )
+          .bind(a.organizationId, participationId)
+          .first<{ rewardType: string; rewardAmountMinor: number }>();
+        if (
+          !approval ||
+          input.rewardType !== approval.rewardType ||
+          input.rewardAmountMinor !== Number(approval.rewardAmountMinor)
+        )
+          return { error: "reward" } as const;
+      }
       const id = crypto.randomUUID();
       const time = now();
       try {
         const result = await db.batch([
           db
             .prepare(
-              "UPDATE responsible_stay_participations SET status=?,version=version+1,updated_at=? WHERE organization_id=? AND id=? AND version=? AND status=?",
-            )
-            .bind(
-              input.status,
-              time,
-              a.organizationId,
-              participationId,
-              input.version,
-              from,
-            ),
-          db
-            .prepare(
-              "INSERT INTO responsible_stay_reviews VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+              "INSERT INTO responsible_stay_reviews (id,organization_id,participation_id,from_status,to_status,reason,reward_type,reward_amount_minor,external_reference,reviewed_by,reviewed_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM responsible_stay_participations WHERE organization_id=? AND id=? AND version=? AND status=?)",
             )
             .bind(
               id,
@@ -577,10 +661,14 @@ export function d1ResponsibleStay(db: D1Database) {
               input.externalReference,
               a.userId,
               time,
+              a.organizationId,
+              participationId,
+              input.version,
+              from,
             ),
           db
             .prepare(
-              "INSERT INTO responsible_stay_events VALUES (?,?,?,?,?,?,?)",
+              "INSERT INTO responsible_stay_events (id,organization_id,participation_id,actor_id,action,detail_json,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM responsible_stay_participations WHERE organization_id=? AND id=? AND version=? AND status=?)",
             )
             .bind(
               crypto.randomUUID(),
@@ -590,9 +678,25 @@ export function d1ResponsibleStay(db: D1Database) {
               "review_status_changed",
               JSON.stringify({ from, to: input.status }),
               time,
+              a.organizationId,
+              participationId,
+              input.version,
+              from,
+            ),
+          db
+            .prepare(
+              "UPDATE responsible_stay_participations SET status=?,version=version+1,updated_at=? WHERE organization_id=? AND id=? AND version=? AND status=?",
+            )
+            .bind(
+              input.status,
+              time,
+              a.organizationId,
+              participationId,
+              input.version,
+              from,
             ),
         ]);
-        if (!result[0].meta.changes) return { error: "conflict" } as const;
+        if (!result[2].meta.changes) return { error: "conflict" } as const;
       } catch {
         return { error: "duplicate" } as const;
       }
