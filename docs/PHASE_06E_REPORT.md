@@ -36,8 +36,20 @@ No database migration or new infrastructure service is required.
 - Formatting, ESLint, TypeScript, production build and Worker staging-config dry run passed. The build produced a 465.16 kB main JavaScript asset (130.50 kB gzip); the dry run preserved the existing D1 and private R2 bindings.
 - The existing upgraded local D1 reports no pending migrations through `0021_responsible_stay.sql`; `PRAGMA foreign_key_check` returned no rows. Two attempts to create a separate fresh local D1 store failed inside Wrangler 4.162.0 before migration 0001 with an internal Miniflare error. No schema or data were changed. GitHub CI remains an independent clean-environment migration gate before staging.
 
-## Release status
+## GitHub and staging release
 
-Implementation and local automated validation are complete. GitHub push, draft pull request, GitHub Actions, staging backup/deployment and live verification are pending at this report revision. Physical Android/network-interruption testing, operator feedback and product-owner acceptance remain pending and are not inferred from automation.
+- Implementation commit: `ce7dc9983c7d1e9eb94668e50f052f51afd9e567`.
+- Draft PR: [#26](https://github.com/youngprof-of-tech/stayproof/pull/26), targeting `phase-6d/responsible-stay`.
+- GitHub Actions: StayProof validation run 117 and Security workflow integration run 27 passed.
+- Pre-deployment D1 export: 88,559 bytes, SHA-256 `0E67634A238E8B257ED97B44D2DCB5BED1397A612B46D348C1E7937CEDA45C06`. The protected ignored path is not published. All 268 export commands restored into an isolated temp database; 95 tables were present and `PRAGMA foreign_key_check` returned no rows.
+- Migrations: none pending and none applied. Phase 6E has no database schema change.
+- Staging deployment: `https://stayproof-staging.stayproof-ng.workers.dev`, Worker version `ad9442c5-923a-4388-9e35-f4c41e33aa66`, deployed 2026-12-15 from commit `ce7dc99`.
+- Preserved bindings: existing `stayproof-staging-db` D1 and private `stayproof-evidence-staging` R2 bucket. Existing production-mode variables remained bound; no secret values were changed or displayed.
+- Post-deployment checks: health returned OK; anonymous session lookup remained non-privileged; anonymous organization access returned 401; remote D1 foreign-key check returned no rows. Aggregate preservation counts were 1 user, 1 organization, 1 location, 2 units, 4 inventory records, 0 cleaning jobs and 1 stay.
+- Authenticated browser check: the existing manager session loaded the correct organization and operational overview after refresh, served the Phase 6E asset bundle and reported no browser console errors. No live customer record or private evidence was created or modified during verification.
+
+## Remaining acceptance gates
+
+Physical Android testing under intermittent/airplane-mode networks, interrupted large-image recovery, concurrent multi-tab operator exercises, cleaner/technician role acceptance, operator feedback and product-owner acceptance remain pending. These results are not inferred from automation. The Resend staging sender remains the existing unverified-domain limitation for broader live multi-account testing.
 
 Phase 7A has not started.
