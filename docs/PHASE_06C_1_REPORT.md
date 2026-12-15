@@ -10,10 +10,11 @@ Starting commit: `477421fc7762dca956f6e9f150bb31601f385a7e`
 | Gate                                           | Status                           |
 | ---------------------------------------------- | -------------------------------- |
 | Source review and reproduction                 | Complete                         |
-| Phase 6C.1 implementation                      | Complete locally                 |
+| Phase 6C.1 implementation                      | Complete and pushed              |
 | Cumulative local validation                    | Passed                           |
-| GitHub push and CI                             | Pending implementation commit    |
-| Cloudflare staging backup/migration/deployment | Pending CI                       |
+| GitHub push and CI                             | Passed                           |
+| Cloudflare staging backup/migration/deployment | Complete                         |
+| Staging technical smoke test                   | Passed                           |
 | Physical smartphone/printed-label validation   | Pending product-owner field test |
 | Product-owner acceptance                       | Pending                          |
 
@@ -74,8 +75,20 @@ Cleaning, maintenance and stay/investigation reports now independently rejoin th
 
 The initial Phase 2B/6A attempts under the intentionally enabled local fast path did not capture email. They were rerun under the required full-security local configuration and passed. The initial responsive command used the test default port while the configured Worker was on port 5173; all UI suites were rerun against the correct origin and passed. These environment mismatches were not application failures.
 
-## Release and outstanding gates
+## Release and staging results
 
-Implementation commit, GitHub CI, staging backup hash, migration result, deployed Worker version and live checks will be appended after those gates complete. Migration 0020 is the only new migration; migrations 0018 and 0019 remain byte-for-byte unchanged.
+- Implementation commit: `fff66d8b7c69ccbb8e324cd228daf881b5786ac7` (`fix: harden Phase 6C QR verification`).
+- GitHub: pushed to the existing `phase-6c/qr-asset-verification` branch and PR #24. The `phase4c`, `security-integration` and `validate` checks completed successfully for the implementation commit.
+- Pre-deployment D1 backup: `.wrangler/backups/phase6c1-predeploy-2026-12-15.sql`, 80,165 bytes, SHA-256 `118CC67685754D09D0A43FB7B8FAED3B192880089C5351CDE5F2BA487C7AD296`.
+- Backup recovery check: all 252 SQL commands restored successfully into an isolated local D1 database; preserved counts matched staging before deployment.
+- Migration: only additive migration `0020_qr_context_integrity.sql` was pending and applied. D1 now reports no pending migrations and `PRAGMA foreign_key_check` returns no violations. Migrations 0018 and 0019 remain unchanged.
+- Staging deployment: the exact implementation commit was deployed to the existing `stayproof-staging` Worker at <https://stayproof-staging.stayproof-ng.workers.dev>. Worker version: `61fcd1b0-49c5-4ac2-a4da-497b1eb5eb97`.
+- Resource preservation: the existing D1 database, private R2 binding, Worker URL, variables and secret names were retained. Post-deployment counts remained 1 user, 1 organization, 1 location, 2 units and 4 inventory records; the new QR tables were empty as expected.
+- Live API smoke test: `/api/health` returned 200; `/api/auth/get-session` returned 200; the local-only `/api/auth/dev-inbox` returned 404; unauthenticated QR context and lookup requests returned 401.
+- Live browser smoke test: the authenticated Manager inventory and asset detail loaded; the QR requirement controls, secure-label action, camera/manual identification controls, safety wording and history were present. At a 339 px content viewport there was no horizontal overflow, and the browser console contained no warning or error. The test was read-only and created no label or observation.
+
+The failed read-only count query recorded during release verification used obsolete singular table names; rerunning it against the versioned schema's `organizations`, `inventory_records`, `asset_qr_labels` and `asset_verification_events` tables passed. It did not modify staging.
+
+## Outstanding acceptance gates
 
 Still pending and never claimed: representative Android/iOS camera testing, physical 30/40/50 mm printing and material tests, authenticated Cleaner/Maintenance/Owner Viewer staging journeys, verified external email-domain delivery, privacy/legal acceptance and product-owner acceptance. Phase 6D has not started.
