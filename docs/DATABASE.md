@@ -81,3 +81,7 @@ Migration `0017_evidence_privacy_reports.sql` adds immutable report snapshots/ac
 Migration 0018 keeps `inventory_records` as the permanent asset identity and adds replaceable QR labels, append-oriented label events, per-asset verification requirements and attributable verification observations. A partial unique index enforces one current label per asset. Lookup uses a unique SHA-256 token digest; plaintext printable material is not persisted. Future BLE assignments must reference the same inventory identity through their own replaceable association history.
 
 Migration 0020 adds five-minute, one-time QR identification grants bound to actor, tenant, asset, current label and workflow context; an operation idempotency ledger; and immutable verification completeness/requirement snapshots. It is additive and does not rewrite migrations 0018 or 0019. Identification grant secrets are returned once and stored only as SHA-256 digests. Conditional D1 batches keep label/review state changes and their audit events atomic.
+
+## Phase 6D Responsible Stay
+
+Migration `0021_responsible_stay.sql` adds tenant programmes, immutable rules versions, participating apartments, per-stay participation snapshots, manual meter observations, manager reviews, append-oriented events and bound idempotency records. Existing guest stays, inspection evidence, inventory, discrepancies and QR observations are referenced rather than copied. Partial unique indexes prevent duplicate reward approval and fulfilment records.

@@ -7,6 +7,7 @@ import {
   EyeOff,
   LockKeyhole,
   LayoutDashboard,
+  Leaf,
   LogOut,
   Mail,
   Menu,
@@ -38,6 +39,7 @@ import { Overview } from "./Overview";
 import { Maintenance } from "./Maintenance";
 import { OwnerViewer } from "./OwnerViewer";
 import { Team } from "./Team";
+import { ResponsibleStay } from "./ResponsibleStay";
 
 type User = { name: string; email: string; emailVerified: boolean };
 type AuthView =
@@ -57,6 +59,7 @@ type WorkspaceDestination =
   | "stays"
   | "cleaning"
   | "maintenance"
+  | "responsible-stay"
   | "owner-access"
   | "team";
 
@@ -145,6 +148,7 @@ export function Workspace() {
   const [cleaning, setCleaning] = useState(false);
   const [stays, setStays] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
+  const [responsibleStay, setResponsibleStay] = useState(false);
   const [ownerViewer, setOwnerViewer] = useState(false);
   const [team, setTeam] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -163,19 +167,21 @@ export function Workspace() {
 
   const destination: WorkspaceDestination = team
     ? "team"
-    : ownerViewer
-      ? "owner-access"
-      : maintenance
-        ? "maintenance"
-        : stays
-          ? "stays"
-          : cleaning
-            ? "cleaning"
-            : inventory
-              ? "inventory"
-              : properties
-                ? "properties"
-                : "overview";
+    : responsibleStay
+      ? "responsible-stay"
+      : ownerViewer
+        ? "owner-access"
+        : maintenance
+          ? "maintenance"
+          : stays
+            ? "stays"
+            : cleaning
+              ? "cleaning"
+              : inventory
+                ? "inventory"
+                : properties
+                  ? "properties"
+                  : "overview";
 
   useEffect(() => {
     const url = new URL(location.href);
@@ -193,6 +199,7 @@ export function Workspace() {
     setStays(destination === "stays");
     setCleaning(destination === "cleaning");
     setMaintenance(destination === "maintenance");
+    setResponsibleStay(destination === "responsible-stay");
     setOwnerViewer(destination === "owner-access");
     setTeam(destination === "team");
     setMoreOpen(false);
@@ -251,6 +258,7 @@ export function Workspace() {
     setCleaning(organization.role === "cleaner");
     setStays(false);
     setMaintenance(organization.role === "maintenance");
+    setResponsibleStay(false);
     setOwnerViewer(organization.role === "owner_viewer");
     setTeam(false);
     setMoreOpen(false);
@@ -704,6 +712,18 @@ export function Workspace() {
                     <Wrench size={18} /> Maintenance
                   </button>
                 )}
+              {active &&
+                !["cleaner", "maintenance", "owner_viewer"].includes(
+                  active.role,
+                ) && (
+                  <button
+                    className={`nav-secondary ${responsibleStay ? "active" : ""}`}
+                    aria-current={responsibleStay ? "page" : undefined}
+                    onClick={() => navigate("responsible-stay")}
+                  >
+                    <Leaf size={18} /> Responsible Stay
+                  </button>
+                )}
               {active?.role === "owner_viewer" && (
                 <button
                   className="active"
@@ -743,11 +763,12 @@ export function Workspace() {
                 ) && (
                   <button
                     ref={moreButtonRef}
-                    className={`mobile-more-trigger ${["inventory", "maintenance", "owner-access", "team"].includes(destination) ? "active" : ""}`}
+                    className={`mobile-more-trigger ${["inventory", "maintenance", "responsible-stay", "owner-access", "team"].includes(destination) ? "active" : ""}`}
                     aria-current={
                       [
                         "inventory",
                         "maintenance",
+                        "responsible-stay",
                         "owner-access",
                         "team",
                       ].includes(destination)
@@ -826,6 +847,17 @@ export function Workspace() {
                     <span>
                       <strong>Maintenance</strong>
                       <small>Faults, repairs and verification</small>
+                    </span>
+                  </button>
+                  <button
+                    className={responsibleStay ? "active" : ""}
+                    aria-current={responsibleStay ? "page" : undefined}
+                    onClick={() => navigate("responsible-stay")}
+                  >
+                    <Leaf size={21} />
+                    <span>
+                      <strong>Responsible Stay</strong>
+                      <small>Optional guest care pilot</small>
                     </span>
                   </button>
                   <button
@@ -958,6 +990,8 @@ export function Workspace() {
             )}
             {team && active ? (
               <Team organization={active} />
+            ) : responsibleStay && active ? (
+              <ResponsibleStay organization={active} />
             ) : ownerViewer && active ? (
               <OwnerViewer organization={active} />
             ) : overview && active ? (

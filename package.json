@@ -47,7 +47,9 @@
     "test:phase6b:ui": "node tests/phase6b.ui.mjs",
     "test:phase6c": "node --test tests/phase6c.smoke.mjs",
     "test:phase6c:bulk": "node --test tests/phase6c-bulk.mjs",
-    "test:phase6c:ui": "node tests/phase6c.ui.mjs"
+    "test:phase6c:ui": "node tests/phase6c.ui.mjs",
+    "test:phase6d": "node --test tests/phase6d.smoke.mjs",
+    "test:phase6d:ui": "node tests/phase6d.ui.mjs"
   },
   "dependencies": {
     "@zxing/browser": "^0.1.5",

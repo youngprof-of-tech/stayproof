@@ -110,6 +110,8 @@ Phase 6B software development and isolated validation may proceed without a purc
 
 Phase 6C adds optional QR labels to existing durable inventory identities. A label identifies a candidate record inside cleaning, stay-inspection and maintenance contexts, while a separate attributable observation records reported presence, condition, serial comparison, evidence and review. QR scanning is never represented as proof of physical presence, authenticity, location, responsibility or function.
 
+Phase 6D adds an optional, disabled-by-default Responsible Stay pilot to existing guest stays. Managers may version reasonable participation rules, record voluntary agreement, reuse inspection/inventory/QR/discrepancy evidence, record apartment-specific manual meter observations and approve bounded rewards for fulfilment outside StayProof. Shared, invalid, missing, outage-affected or generator-affected readings remain undetermined. The feature does not create guest accounts, booking scope, automatic liability findings, payments, wallets or verified savings claims.
+
 ## Product-level acceptance gates
 
 - Automated tests deny cross-organization, unauthorized cross-location and unauthorized job access for supported roles.
