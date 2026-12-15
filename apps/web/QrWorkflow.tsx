@@ -1,5 +1,11 @@
 import { Camera, QrCode } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  discardOfflineDraft,
+  queueJsonMutation,
+  readOfflineDraft,
+  saveOfflineDraft,
+} from "./offline";
 
 type ContextType = "cleaning_job" | "stay_inspection" | "maintenance_job";
 type Item = {
@@ -59,6 +65,11 @@ export function QrWorkflow({
   const video = useRef<HTMLVideoElement>(null);
   const controls = useRef<{ stop: () => void } | null>(null);
   useEffect(() => {
+    const scope = {
+      organizationId,
+      workflow: "qr_observation" as const,
+      resourceId: `${contextType}:${contextId}`,
+    };
     void api<{ items: Item[]; evidence: EvidenceOption[] }>(
       organizationId,
       `qr/context?type=${contextType}&id=${encodeURIComponent(contextId)}`,
@@ -66,6 +77,20 @@ export function QrWorkflow({
       .then((value) => {
         setItems(value.items);
         setEvidence(value.evidence);
+        return readOfflineDraft(scope);
+      })
+      .then((draft) => {
+        if (draft?.payload.payload) {
+          setPayload(String(draft.payload.payload));
+          setCaptureMethod(
+            draft.payload.captureMethod === "camera_capture"
+              ? "camera_capture"
+              : "manual_payload",
+          );
+          setMessage(
+            "Locally captured identifier restored. It is not server-authorized until you identify it online.",
+          );
+        }
       })
       .catch((reason: Error) => setMessage(reason.message));
     return () => controls.current?.stop();
@@ -81,6 +106,15 @@ export function QrWorkflow({
           if (!result) return;
           setPayload(result.getText());
           setCaptureMethod("camera_capture");
+          void saveOfflineDraft(
+            {
+              organizationId,
+              workflow: "qr_observation",
+              resourceId: `${contextType}:${contextId}`,
+            },
+            { payload: result.getText(), captureMethod: "camera_capture" },
+            null,
+          );
           controls.current?.stop();
           controls.current = null;
           setScanning(false);
@@ -99,6 +133,22 @@ export function QrWorkflow({
   }
   async function identify(event: FormEvent) {
     event.preventDefault();
+    if (!navigator.onLine) {
+      await saveOfflineDraft(
+        {
+          organizationId,
+          workflow: "qr_observation",
+          resourceId: `${contextType}:${contextId}`,
+        },
+        { payload, captureMethod },
+        null,
+      );
+      setIdentified(null);
+      setMessage(
+        "Identifier saved on this device. Reconnect to resolve it against the current label and assignment.",
+      );
+      return;
+    }
     try {
       const value = await api<{
         labelId: string;
@@ -126,6 +176,31 @@ export function QrWorkflow({
     event.preventDefault();
     if (!identified) return;
     const data = new FormData(event.currentTarget);
+    if (!navigator.onLine) {
+      await saveOfflineDraft(
+        {
+          organizationId,
+          workflow: "qr_observation",
+          resourceId: `${contextType}:${contextId}`,
+        },
+        {
+          payload,
+          captureMethod,
+          inventoryId: identified.inventoryId,
+          presence: String(data.get("presence")),
+          labelIntegrity: String(data.get("labelIntegrity")),
+          serialComparison: String(data.get("serialComparison")),
+          functionalResult: String(data.get("functionalResult")),
+          conditionNote: String(data.get("conditionNote") || ""),
+        },
+        null,
+      );
+      setIdentified(null);
+      setMessage(
+        "Observation saved on this device. QR authorization must be repeated after reconnection before submission.",
+      );
+      return;
+    }
     await api(organizationId, "qr/verifications", {
       labelId: identified.labelId,
       identificationProof: identified.identificationProof,
@@ -146,12 +221,17 @@ export function QrWorkflow({
     });
     setIdentified(null);
     setPayload("");
+    await discardOfflineDraft({
+      organizationId,
+      workflow: "qr_observation",
+      resourceId: `${contextType}:${contextId}`,
+    });
     setMessage(
       "Attributable verification observation recorded for this workflow.",
     );
   }
   async function missing(item: Item) {
-    await api(organizationId, "qr/verifications", {
+    const body = {
       inventoryId: item.id,
       method: "manual_absence",
       contextType,
@@ -162,7 +242,26 @@ export function QrWorkflow({
       functionalResult: "not_checked",
       conditionNote: "Asset reported missing without a physical QR scan.",
       idempotencyKey: crypto.randomUUID(),
-    });
+    };
+    if (!navigator.onLine) {
+      await queueJsonMutation({
+        scope: {
+          organizationId,
+          workflow: "qr_observation",
+          resourceId: `${contextType}:${contextId}:${item.id}`,
+        },
+        path: `/api/organizations/${encodeURIComponent(organizationId)}/qr/verifications`,
+        method: "POST",
+        body,
+        baseVersion: null,
+        idempotencyKey: body.idempotencyKey,
+      });
+      setMessage(
+        `${item.name} saved as a local missing-asset observation. It requires server authorization after reconnection.`,
+      );
+      return;
+    }
+    await api(organizationId, "qr/verifications", body);
     setMessage(
       `${item.name} recorded as a manual missing-asset observation for manager review.`,
     );
@@ -243,6 +342,18 @@ export function QrWorkflow({
             onChange={(event) => {
               setPayload(event.target.value);
               setCaptureMethod("manual_payload");
+              void saveOfflineDraft(
+                {
+                  organizationId,
+                  workflow: "qr_observation",
+                  resourceId: `${contextType}:${contextId}`,
+                },
+                {
+                  payload: event.target.value,
+                  captureMethod: "manual_payload",
+                },
+                null,
+              );
             }}
             placeholder="SPQ1.…"
             required

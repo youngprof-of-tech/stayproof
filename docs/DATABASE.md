@@ -85,3 +85,7 @@ Migration 0020 adds five-minute, one-time QR identification grants bound to acto
 ## Phase 6D Responsible Stay
 
 Migration `0021_responsible_stay.sql` adds tenant programmes, immutable rules versions, participating apartments, per-stay participation snapshots, manual meter observations, manager reviews, append-oriented events and bound idempotency records. Existing guest stays, inspection evidence, inventory, discrepancies and QR observations are referenced rather than copied. Partial unique indexes prevent duplicate reward approval and fulfilment records.
+
+## Phase 6E offline reliability
+
+Phase 6E adds no server schema migration. Browser IndexedDB records are disposable delivery aids rather than the system of record. They carry the existing server resource IDs, optimistic versions and idempotency keys; accepted data continues into the existing append-oriented D1 tables and private R2 evidence objects.

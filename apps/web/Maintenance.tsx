@@ -15,6 +15,12 @@ import {
 } from "react";
 import type { Membership } from "../api/organizations";
 import { QrWorkflow } from "./QrWorkflow";
+import {
+  discardOfflineDraft,
+  queueEvidenceUpload,
+  readOfflineDraft,
+  saveOfflineDraft,
+} from "./offline";
 
 type Job = {
   id: string;
@@ -69,6 +75,7 @@ export function Maintenance({ organization }: { organization: Membership }) {
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [workDraft, setWorkDraft] = useState<Record<string, unknown>>({});
   const locations = useMemo(
     () => [
       ...new Map(
@@ -129,8 +136,10 @@ export function Maintenance({ organization }: { organization: Membership }) {
         body: JSON.stringify(body),
       });
       await load();
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The action failed.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -138,7 +147,14 @@ export function Maintenance({ organization }: { organization: Membership }) {
   async function open(job: Job) {
     setLoading(true);
     try {
-      setSelected(await request<Job>(`${base}/maintenance-jobs/${job.id}`));
+      const detail = await request<Job>(`${base}/maintenance-jobs/${job.id}`);
+      setSelected(detail);
+      const draft = await readOfflineDraft({
+        organizationId: organization.id,
+        workflow: "maintenance",
+        resourceId: job.id,
+      });
+      setWorkDraft(draft?.payload ?? {});
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "The job could not be opened.",
@@ -170,18 +186,44 @@ export function Maintenance({ organization }: { organization: Membership }) {
     if (!selected) return;
     setBusy(true);
     setError("");
+    const key = crypto.randomUUID();
+    const path = `${base}/maintenance-jobs/${selected.id}/evidence`;
+    const queue = () =>
+      queueEvidenceUpload({
+        scope: {
+          organizationId: organization.id,
+          workflow: "evidence",
+          resourceId: `${selected.id}:${kind}`,
+        },
+        path,
+        idempotencyKey: key,
+        binary: true,
+        contentType: file.type,
+        fields: { "header:X-Evidence-Kind": kind },
+        files: [{ field: "original", file }],
+      });
     try {
+      if (!navigator.onLine) {
+        await queue();
+        setError("Photograph saved on this device and waiting to upload.");
+        return;
+      }
       await request(`${base}/maintenance-jobs/${selected.id}/evidence`, {
         method: "POST",
         headers: {
           "Content-Type": file.type,
           "X-Evidence-Kind": kind,
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": key,
         },
         body: file,
       });
       await load();
     } catch (cause) {
+      if (cause instanceof TypeError) {
+        await queue();
+        setError("Upload interrupted. Photograph is waiting on this device.");
+        return;
+      }
       setError(
         cause instanceof Error
           ? cause.message
@@ -288,9 +330,29 @@ export function Maintenance({ organization }: { organization: Membership }) {
               ) && (
                 <form
                   className="maintenance-form"
+                  onInput={(event) => {
+                    const form = new FormData(event.currentTarget);
+                    const payload = Object.fromEntries(form.entries());
+                    setWorkDraft(payload);
+                    void saveOfflineDraft(
+                      {
+                        organizationId: organization.id,
+                        workflow: "maintenance",
+                        resourceId: selected.id,
+                      },
+                      payload,
+                      selected.version,
+                    );
+                  }}
                   onSubmit={(e) => {
                     e.preventDefault();
                     const d = new FormData(e.currentTarget);
+                    if (!navigator.onLine) {
+                      setError(
+                        "Saved on this device. Final repair submission requires a current server connection.",
+                      );
+                      return;
+                    }
                     void act(`/maintenance-jobs/${selected.id}/submit`, {
                       workPerformed: d.get("workPerformed"),
                       partsReplaced: d.get("partsReplaced") || undefined,
@@ -301,26 +363,50 @@ export function Maintenance({ organization }: { organization: Membership }) {
                       functionalTestResult: d.get("functionalTestResult"),
                       completionNotes: d.get("completionNotes") || undefined,
                       version: selected.version,
+                    }).then((success) => {
+                      if (success)
+                        void discardOfflineDraft({
+                          organizationId: organization.id,
+                          workflow: "maintenance",
+                          resourceId: selected.id,
+                        });
                     });
                   }}
                 >
                   <label>
                     Work performed
-                    <textarea name="workPerformed" required maxLength={4000} />
+                    <textarea
+                      name="workPerformed"
+                      required
+                      maxLength={4000}
+                      defaultValue={String(workDraft.workPerformed ?? "")}
+                    />
                   </label>
                   <label>
                     Parts replaced
-                    <textarea name="partsReplaced" maxLength={2000} />
+                    <textarea
+                      name="partsReplaced"
+                      maxLength={2000}
+                      defaultValue={String(workDraft.partsReplaced ?? "")}
+                    />
                   </label>
                   <label>
                     Repair cost (NGN)
-                    <input name="costMinor" type="number" min="0" step="0.01" />
+                    <input
+                      name="costMinor"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      defaultValue={String(workDraft.costMinor ?? "")}
+                    />
                   </label>
                   <label>
                     Functional test
                     <select
                       name="functionalTestResult"
-                      defaultValue="not_tested"
+                      defaultValue={String(
+                        workDraft.functionalTestResult ?? "not_tested",
+                      )}
                     >
                       <option value="passed">Passed</option>
                       <option value="failed">Failed</option>
@@ -329,7 +415,11 @@ export function Maintenance({ organization }: { organization: Membership }) {
                   </label>
                   <label>
                     Completion notes
-                    <textarea name="completionNotes" maxLength={4000} />
+                    <textarea
+                      name="completionNotes"
+                      maxLength={4000}
+                      defaultValue={String(workDraft.completionNotes ?? "")}
+                    />
                   </label>
                   <button className="button primary-button" disabled={busy}>
                     Submit for manager verification

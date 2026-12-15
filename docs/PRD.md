@@ -112,6 +112,8 @@ Phase 6C adds optional QR labels to existing durable inventory identities. A lab
 
 Phase 6D adds an optional, disabled-by-default Responsible Stay pilot to existing guest stays. Managers may version reasonable participation rules, record voluntary agreement, reuse inspection/inventory/QR/discrepancy evidence, record apartment-specific manual meter observations and approve bounded rewards for fulfilment outside StayProof. Shared, invalid, missing, outage-affected or generator-affected readings remain undetermined. The feature does not create guest accounts, booking scope, automatic liability findings, payments, wallets or verified savings claims.
 
+Phase 6E adds device-local reliability for field observations and pending private uploads. Device-only work is labelled explicitly and never treated as a server submission. The server remains authoritative for current access, assignment, workflow state, asset placement, QR label status, final submission and approval. Conflicts are retained for review; stale device data never silently overwrites operational history.
+
 ## Product-level acceptance gates
 
 - Automated tests deny cross-organization, unauthorized cross-location and unauthorized job access for supported roles.

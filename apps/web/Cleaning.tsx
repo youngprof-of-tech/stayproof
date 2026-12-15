@@ -16,6 +16,15 @@ import {
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Membership } from "../api/organizations";
 import { QrWorkflow } from "./QrWorkflow";
+import {
+  discardOfflineDraft,
+  offlineQueueSummary,
+  queueEvidenceUpload,
+  queueJsonMutation,
+  readOfflineDraft,
+  saveOfflineDraft,
+  synchronizeOfflineQueue,
+} from "./offline";
 
 type Cleaner = {
   id: string;
@@ -186,7 +195,46 @@ export function Cleaning({ organization }: { organization: Membership }) {
   }, [organization.id]);
 
   async function open(id: string) {
-    setSelected(await call<Detail>(organization.id, `cleaning-jobs/${id}`));
+    const detail = await call<Detail>(organization.id, `cleaning-jobs/${id}`);
+    const scope = {
+      organizationId: organization.id,
+      workflow: "cleaning" as const,
+      resourceId: id,
+    };
+    const legacyKey = `stayproof:draft:${organization.id}:${id}`;
+    const legacy = localStorage.getItem(legacyKey);
+    if (legacy) {
+      try {
+        await saveOfflineDraft(
+          scope,
+          JSON.parse(legacy) as Record<string, unknown>,
+          detail.version,
+        );
+      } finally {
+        localStorage.removeItem(legacyKey);
+      }
+    }
+    const draft = await readOfflineDraft(scope);
+    setSelected(
+      draft
+        ? {
+            ...detail,
+            items: detail.items.map((item) =>
+              item.id === draft.payload.itemId
+                ? {
+                    ...item,
+                    completed: draft.payload.completed ? 1 : 0,
+                    condition:
+                      String(draft.payload.condition ?? "") || undefined,
+                    exceptionNote:
+                      String(draft.payload.exceptionNote ?? "") || undefined,
+                  }
+                : item,
+            ),
+          }
+        : detail,
+    );
+    setSyncState(draft ? "local" : "synced");
     setMode("list");
   }
 
@@ -226,7 +274,11 @@ export function Cleaning({ organization }: { organization: Membership }) {
     exceptionNote?: string,
   ) {
     if (!selected) return;
-    const draftKey = `stayproof:draft:${organization.id}:${selected.id}`;
+    const scope = {
+      organizationId: organization.id,
+      workflow: "cleaning" as const,
+      resourceId: selected.id,
+    };
     const draft = {
       itemId: item.id,
       completed,
@@ -234,7 +286,7 @@ export function Cleaning({ organization }: { organization: Membership }) {
       exceptionNote,
       savedAt: new Date().toISOString(),
     };
-    localStorage.setItem(draftKey, JSON.stringify(draft));
+    await saveOfflineDraft(scope, draft, selected.version);
     setSelected((current) =>
       current
         ? {
@@ -254,10 +306,25 @@ export function Cleaning({ organization }: { organization: Membership }) {
     );
     setSyncState("local");
     await run(async () => {
-      if (!navigator.onLine)
-        throw new Error(
-          "Saved on this device. Reconnect and retry synchronization.",
-        );
+      const idempotencyKey = crypto.randomUUID();
+      const body = {
+        completed,
+        condition: condition || undefined,
+        exceptionNote: exceptionNote || undefined,
+        version: selected.version,
+      };
+      if (!navigator.onLine) {
+        await queueJsonMutation({
+          scope,
+          path: `/api/organizations/${encodeURIComponent(organization.id)}/cleaning-jobs/${selected.id}/items/${item.id}`,
+          method: "PATCH",
+          body,
+          baseVersion: selected.version,
+          idempotencyKey,
+        });
+        setNotice("Saved on this device. Waiting to synchronize.");
+        return;
+      }
       setSyncState("syncing");
       try {
         await call(
@@ -265,19 +332,27 @@ export function Cleaning({ organization }: { organization: Membership }) {
           `cleaning-jobs/${selected.id}/items/${item.id}`,
           {
             method: "PATCH",
-            data: {
-              completed,
-              condition: condition || undefined,
-              exceptionNote: exceptionNote || undefined,
-              version: selected.version,
-            },
+            data: body,
+            key: idempotencyKey,
           },
         );
-        localStorage.removeItem(draftKey);
+        await discardOfflineDraft(scope);
         setSyncState("synced");
         await open(selected.id);
       } catch (reason) {
         setSyncState("local");
+        if (reason instanceof TypeError) {
+          await queueJsonMutation({
+            scope,
+            path: `/api/organizations/${encodeURIComponent(organization.id)}/cleaning-jobs/${selected.id}/items/${item.id}`,
+            method: "PATCH",
+            body,
+            baseVersion: selected.version,
+            idempotencyKey,
+          });
+          setNotice("Connection interrupted. Saved on this device.");
+          return;
+        }
         throw reason;
       }
     });
@@ -285,28 +360,21 @@ export function Cleaning({ organization }: { organization: Membership }) {
 
   async function retryDraft() {
     if (!selected) return;
-    const draftKey = `stayproof:draft:${organization.id}:${selected.id}`;
-    const raw = localStorage.getItem(draftKey);
-    if (!raw) return setSyncState("synced");
-    const draft = JSON.parse(raw) as {
-      itemId: string;
-      completed: boolean;
-      condition?: string;
-      exceptionNote?: string;
-    };
-    const item = selected.items.find(
-      (candidate) => candidate.id === draft.itemId,
-    );
-    if (!item) {
-      localStorage.removeItem(draftKey);
-      return setSyncState("synced");
+    setSyncState("syncing");
+    let summary = await offlineQueueSummary(organization.id);
+    for (let attempt = 0; attempt < 6 && summary.pending; attempt += 1) {
+      await synchronizeOfflineQueue(organization.id);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      summary = await offlineQueueSummary(organization.id);
     }
-    await updateItem(
-      item,
-      draft.completed,
-      draft.condition,
-      draft.exceptionNote,
-    );
+    if (summary.pending || summary.conflicts) return setSyncState("local");
+    await discardOfflineDraft({
+      organizationId: organization.id,
+      workflow: "cleaning",
+      resourceId: selected.id,
+    });
+    setSyncState("synced");
+    await open(selected.id);
   }
 
   async function uploadPhoto(item: JobItem, file: File) {
@@ -326,11 +394,14 @@ export function Cleaning({ organization }: { organization: Membership }) {
       ...current,
       [item.id]: { state: "preparing", progress: 0 },
     }));
+    let prepared: [File, File] | null = null;
+    const uploadKey = crypto.randomUUID();
     try {
-      const [thumbnail, display] = await Promise.all([
+      prepared = await Promise.all([
         imageVariant(file, 320, true),
         imageVariant(file, 1600, false),
       ]);
+      const [thumbnail, display] = prepared;
       const form = new FormData();
       form.append("original", file);
       form.append("thumbnail", thumbnail);
@@ -350,7 +421,7 @@ export function Cleaning({ organization }: { organization: Membership }) {
           "POST",
           `/api/organizations/${encodeURIComponent(organization.id)}/cleaning-jobs/${selected.id}/evidence`,
         );
-        xhr.setRequestHeader("Idempotency-Key", crypto.randomUUID());
+        xhr.setRequestHeader("Idempotency-Key", uploadKey);
         xhr.upload.onprogress = (event) =>
           setUploads((current) => ({
             ...current,
@@ -387,6 +458,43 @@ export function Cleaning({ organization }: { organization: Membership }) {
       }));
       await open(selected.id);
     } catch (reason) {
+      if (
+        prepared &&
+        (!navigator.onLine ||
+          (reason instanceof Error && reason.message.includes("interrupted")))
+      ) {
+        const [thumbnail, display] = prepared;
+        await queueEvidenceUpload({
+          scope: {
+            organizationId: organization.id,
+            workflow: "evidence",
+            resourceId: `${selected.id}:${item.id}`,
+          },
+          path: `/api/organizations/${encodeURIComponent(organization.id)}/cleaning-jobs/${selected.id}/evidence`,
+          idempotencyKey: uploadKey,
+          fields: {
+            stage: item.stage,
+            jobItemId: item.id,
+            ...(file.lastModified
+              ? { deviceCapturedAt: new Date(file.lastModified).toISOString() }
+              : {}),
+            captureOffset: String(-new Date().getTimezoneOffset()),
+          },
+          files: [
+            { field: "original", file },
+            { field: "thumbnail", file: thumbnail },
+            { field: "display", file: display },
+          ],
+        });
+        setUploads((current) => ({
+          ...current,
+          [item.id]: { state: "waiting", progress: 0 },
+        }));
+        setNotice(
+          "Photograph saved privately on this device and waiting to upload.",
+        );
+        return;
+      }
       setUploads((current) => ({
         ...current,
         [item.id]: {
@@ -1136,9 +1244,11 @@ export function Cleaning({ organization }: { organization: Membership }) {
                       data: { version: selected.version },
                     },
                   );
-                  localStorage.removeItem(
-                    `stayproof:draft:${organization.id}:${selected.id}`,
-                  );
+                  await discardOfflineDraft({
+                    organizationId: organization.id,
+                    workflow: "cleaning",
+                    resourceId: selected.id,
+                  });
                   setNotice("Work submitted for independent manager review.");
                   await open(selected.id);
                 })

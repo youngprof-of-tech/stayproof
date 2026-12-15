@@ -40,6 +40,8 @@ import { Maintenance } from "./Maintenance";
 import { OwnerViewer } from "./OwnerViewer";
 import { Team } from "./Team";
 import { ResponsibleStay } from "./ResponsibleStay";
+import { OfflineStatus } from "./OfflineStatus";
+import { configureOfflineIdentity, purgeOfflineAccount } from "./offline";
 
 type User = { name: string; email: string; emailVerified: boolean };
 type AuthView =
@@ -164,6 +166,10 @@ export function Workspace() {
   );
   const [invitationPreview, setInvitationPreview] =
     useState<InvitationPreview | null>(null);
+
+  useEffect(() => {
+    void configureOfflineIdentity(user?.email ?? null);
+  }, [user?.email]);
 
   const destination: WorkspaceDestination = team
     ? "team"
@@ -906,6 +912,7 @@ export function Workspace() {
                     disabled={busy}
                     onClick={() =>
                       void run(async () => {
+                        await purgeOfflineAccount();
                         await api("auth/sign-out", {});
                         setUser(null);
                         setActive(null);
@@ -922,6 +929,7 @@ export function Workspace() {
                 </div>
               </details>
             </div>
+            {active && <OfflineStatus organizationId={active.id} />}
             {error && (
               <p role="alert" className="alert error-alert">
                 {error}
