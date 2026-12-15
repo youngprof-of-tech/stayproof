@@ -14,6 +14,7 @@ import {
   type FormEvent,
 } from "react";
 import type { Membership } from "../api/organizations";
+import { QrWorkflow } from "./QrWorkflow";
 
 type Job = {
   id: string;
@@ -211,6 +212,11 @@ export function Maintenance({ organization }: { organization: Membership }) {
             {label(selected.status)}
           </span>
         </header>
+        <QrWorkflow
+          organizationId={organization.id}
+          contextType="maintenance_job"
+          contextId={selected.id}
+        />
         {error && (
           <p className="alert error-alert" role="alert">
             {error}

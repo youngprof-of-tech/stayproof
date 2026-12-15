@@ -108,6 +108,8 @@ The approved forward sequence is Phase 6A.1 operational closure; Phase 6B eviden
 
 Phase 6B software development and isolated validation may proceed without a purchased email domain. Domain verification, real external mail, authenticated staging acceptance, privacy/legal approval and commercial readiness remain mandatory Phase 7A gates and must never be inferred from local automation.
 
+Phase 6C adds optional QR labels to existing durable inventory identities. A label identifies a candidate record inside cleaning, stay-inspection and maintenance contexts, while a separate attributable observation records reported presence, condition, serial comparison, evidence and review. QR scanning is never represented as proof of physical presence, authenticity, location, responsibility or function.
+
 ## Product-level acceptance gates
 
 - Automated tests deny cross-organization, unauthorized cross-location and unauthorized job access for supported roles.

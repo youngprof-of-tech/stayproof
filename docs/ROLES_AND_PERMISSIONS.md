@@ -65,3 +65,11 @@ Phase 3 must include negative tests for cross-organization access, unassigned lo
 - Cleaner and Maintenance identities cannot access the unrestricted accountability-report API; their assigned-work views remain unchanged.
 - Every list, manifest and PDF request rechecks current scope. Revocation takes effect on the next request even when a session remains authenticated.
 - Only authorized managers can record retention intent, holds or lifecycle requests. No role can execute automatic deletion in Phase 6B.
+
+## Phase 6C QR permissions
+
+- Owners, administrators and managers generate and manage labels only within current location scope.
+- Cleaners identify and verify only assets in the exact assigned cleaning job and a location with current active cleaner access.
+- Maintenance personnel identify and verify only the persistent asset assigned through their exact authorized maintenance job.
+- Owner Viewers receive sanitized read-only verification history only for apartments with current grants. They cannot resolve tokens, generate or change labels, or submit/review observations.
+- Every request rechecks current D1 authorization. A printed token is never an access credential.

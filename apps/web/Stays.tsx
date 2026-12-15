@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { Membership } from "../api/organizations";
 import { imageVariant } from "./Cleaning";
+import { QrWorkflow } from "./QrWorkflow";
 
 type Stay = {
   id: string;
@@ -571,6 +572,11 @@ export function Stays({ organization }: { organization: Membership }) {
                 {inspection.items.filter((item) => item.observationId).length}{" "}
                 of {inspection.items.length} items recorded
               </p>
+              <QrWorkflow
+                organizationId={organization.id}
+                contextType="stay_inspection"
+                contextId={inspection.id}
+              />
               {inspection.items.length === 0 ? (
                 <p>No registered inventory is available for this apartment.</p>
               ) : (
