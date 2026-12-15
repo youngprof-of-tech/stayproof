@@ -1743,8 +1743,16 @@ export default {
               "cleaning_job" | "stay_inspection" | "maintenance_job",
             contextId,
           );
+          const evidence = value
+            ? await qr.contextEvidence(
+                scope,
+                contextType as
+                  "cleaning_job" | "stay_inspection" | "maintenance_job",
+                contextId,
+              )
+            : null;
           return value
-            ? json({ items: value })
+            ? json({ items: value, evidence: evidence ?? [] })
             : json({ error: "Verification context not found." }, 404);
         }
         if (request.method === "POST" && resource === "labels" && !resourceId) {

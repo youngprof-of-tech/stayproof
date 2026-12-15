@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import {
   apiRequest as request,
@@ -18,6 +19,35 @@ async function account(name) {
 }
 const route = (organizationId, suffix) =>
   `/api/organizations/${organizationId}/${suffix}`;
+
+function localSql(statement) {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "node_modules/wrangler/bin/wrangler.js",
+      "d1",
+      "execute",
+      "stayproof",
+      "--local",
+      "--command",
+      statement,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+}
+
+function postRaw(path, cookie, data) {
+  return fetch(`${origin}${path}`, {
+    method: "POST",
+    headers: {
+      Cookie: cookie,
+      Origin: origin,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
+}
 
 test("Phase 6C preserves permanent assets across secure label and verification history", async () => {
   const owner = await account("QR Owner");
@@ -105,6 +135,19 @@ test("Phase 6C preserves permanent assets across secure label and verification h
     },
   );
   const observationKey = randomUUID();
+  await request(route(organizationId, "qr/verifications"), 409, {
+    cookie: owner.cookie,
+    data: {
+      labelId: label.body.id,
+      inventoryId: asset.body.id,
+      method: "qr_scan",
+      contextType: "inventory",
+      presence: "present",
+      labelIntegrity: "intact",
+      serialComparison: "matched",
+      idempotencyKey: randomUUID(),
+    },
+  });
   const observation = await request(
     route(organizationId, "qr/verifications"),
     201,
@@ -112,6 +155,7 @@ test("Phase 6C preserves permanent assets across secure label and verification h
       cookie: owner.cookie,
       data: {
         labelId: label.body.id,
+        identificationProof: lookup.body.identificationProof,
         inventoryId: asset.body.id,
         method: "qr_scan",
         contextType: "inventory",
@@ -129,6 +173,7 @@ test("Phase 6C preserves permanent assets across secure label and verification h
       cookie: owner.cookie,
       data: {
         labelId: label.body.id,
+        identificationProof: lookup.body.identificationProof,
         inventoryId: asset.body.id,
         method: "qr_scan",
         contextType: "inventory",
@@ -154,7 +199,7 @@ test("Phase 6C preserves permanent assets across secure label and verification h
   );
   await request(
     route(organizationId, `qr/verifications/${observation.body.id}/review`),
-    200,
+    409,
     {
       cookie: owner.cookie,
       data: {
@@ -184,7 +229,7 @@ test("Phase 6C preserves permanent assets across secure label and verification h
   assert.equal(history.body.labels.length, 2);
   assert.equal(history.body.verifications.length, 1);
   assert.equal(history.body.verifications[0].id, observation.body.id);
-  assert.equal(history.body.verifications[0].reviewStatus, "reviewed");
+  assert.equal(history.body.verifications[0].reviewStatus, "recorded");
   assert.equal(history.body.requirements.serialComparisonRequired, 1);
 
   const concurrentAsset = await create("inventory", {
@@ -396,28 +441,185 @@ test("Phase 6C binds cleaner, technician and viewer access to current assignment
   );
   assert.equal(cleanerAsset.body.inventoryId, asset.body.id);
   await lookup(
+    owner.cookie,
+    otherLabel.body.printablePayload,
+    "cleaning_job",
+    cleaning.body.id,
+    404,
+  );
+  await lookup(
+    owner.cookie,
+    label.body.printablePayload,
+    "cleaning_job",
+    randomUUID(),
+    404,
+  );
+  await lookup(
     cleaner.cookie,
     otherLabel.body.printablePayload,
     "cleaning_job",
     cleaning.body.id,
     404,
   );
-  await request(route(organizationId, "qr/verifications"), 201, {
+  const cleanerObservation = await request(
+    route(organizationId, "qr/verifications"),
+    201,
+    {
+      cookie: cleaner.cookie,
+      data: {
+        labelId: label.body.id,
+        identificationProof: cleanerAsset.body.identificationProof,
+        inventoryId: asset.body.id,
+        method: "qr_scan",
+        contextType: "cleaning_job",
+        contextId: cleaning.body.id,
+        presence: "present",
+        labelIntegrity: "intact",
+        serialComparison: "not_checked",
+        idempotencyKey: randomUUID(),
+      },
+    },
+  );
+  await request(
+    route(
+      organizationId,
+      `qr/verifications/${cleanerObservation.body.id}/review`,
+    ),
+    200,
+    {
+      cookie: owner.cookie,
+      data: { action: "reviewed", note: "Independent manager review." },
+    },
+  );
+
+  const revokedProof = await lookup(
+    cleaner.cookie,
+    label.body.printablePayload,
+    "cleaning_job",
+    cleaning.body.id,
+    200,
+  );
+  const revokedAt = new Date().toISOString();
+  localSql(
+    `UPDATE cleaner_location_access SET revoked_at='${revokedAt}',revoked_by='${owner.userId}' WHERE organization_id='${organizationId}' AND user_id='${cleaner.userId}' AND location_id='${location.body.id}'`,
+  );
+  await request(route(organizationId, "qr/verifications"), 404, {
     cookie: cleaner.cookie,
     data: {
       labelId: label.body.id,
+      identificationProof: revokedProof.body.identificationProof,
       inventoryId: asset.body.id,
       method: "qr_scan",
       contextType: "cleaning_job",
       contextId: cleaning.body.id,
       presence: "present",
       labelIntegrity: "intact",
-      serialComparison: "not_checked",
+      serialComparison: "matched",
       idempotencyKey: randomUUID(),
     },
   });
+  localSql(
+    `UPDATE cleaner_location_access SET revoked_at=NULL,revoked_by=NULL WHERE organization_id='${organizationId}' AND user_id='${cleaner.userId}' AND location_id='${location.body.id}'`,
+  );
 
-  await lookup(
+  const movedProof = await lookup(
+    cleaner.cookie,
+    label.body.printablePayload,
+    "cleaning_job",
+    cleaning.body.id,
+    200,
+  );
+  localSql(
+    `UPDATE inventory_placements SET location_id='${otherLocation.body.id}',unit_id='${otherUnit.body.id}' WHERE organization_id='${organizationId}' AND inventory_id='${asset.body.id}'`,
+  );
+  await request(route(organizationId, "qr/verifications"), 409, {
+    cookie: cleaner.cookie,
+    data: {
+      labelId: label.body.id,
+      identificationProof: movedProof.body.identificationProof,
+      inventoryId: asset.body.id,
+      method: "qr_scan",
+      contextType: "cleaning_job",
+      contextId: cleaning.body.id,
+      presence: "present",
+      labelIntegrity: "intact",
+      serialComparison: "matched",
+      idempotencyKey: randomUUID(),
+    },
+  });
+  localSql(
+    `UPDATE inventory_placements SET location_id='${location.body.id}',unit_id='${unit.body.id}' WHERE organization_id='${organizationId}' AND inventory_id='${asset.body.id}'`,
+  );
+
+  await request(
+    route(organizationId, `qr/labels/${asset.body.id}/requirements`),
+    200,
+    {
+      cookie: owner.cookie,
+      data: {
+        serialComparisonRequired: true,
+        photographRequired: true,
+        functionalCheckRequired: true,
+      },
+    },
+  );
+  const incompleteKey = randomUUID();
+  const incomplete = await request(
+    route(organizationId, "qr/verifications"),
+    201,
+    {
+      cookie: cleaner.cookie,
+      data: {
+        inventoryId: asset.body.id,
+        method: "manual_reference",
+        contextType: "cleaning_job",
+        contextId: cleaning.body.id,
+        presence: "present",
+        labelIntegrity: "not_observed",
+        serialComparison: "not_checked",
+        functionalResult: "not_checked",
+        evidenceRefs: [],
+        idempotencyKey: incompleteKey,
+      },
+    },
+  );
+  assert.equal(incomplete.body.completionStatus, "incomplete");
+  assert.equal(incomplete.body.reviewStatus, "review_required");
+  await request(route(organizationId, "qr/verifications"), 409, {
+    cookie: cleaner.cookie,
+    data: {
+      inventoryId: asset.body.id,
+      method: "manual_reference",
+      contextType: "cleaning_job",
+      contextId: cleaning.body.id,
+      presence: "present_damaged",
+      labelIntegrity: "damaged",
+      serialComparison: "not_checked",
+      functionalResult: "not_checked",
+      evidenceRefs: [],
+      idempotencyKey: incompleteKey,
+    },
+  });
+  const reviewPath = route(
+    organizationId,
+    `qr/verifications/${incomplete.body.id}/review`,
+  );
+  const reviewRace = await Promise.all([
+    postRaw(reviewPath, owner.cookie, {
+      action: "reviewed",
+      note: "Independent concurrent review A.",
+    }),
+    postRaw(reviewPath, owner.cookie, {
+      action: "reviewed",
+      note: "Independent concurrent review B.",
+    }),
+  ]);
+  assert.deepEqual(
+    reviewRace.map((response) => response.status).sort(),
+    [200, 409],
+  );
+
+  const technicianAsset = await lookup(
     technician.cookie,
     label.body.printablePayload,
     "maintenance_job",
@@ -435,6 +637,7 @@ test("Phase 6C binds cleaner, technician and viewer access to current assignment
     cookie: technician.cookie,
     data: {
       labelId: label.body.id,
+      identificationProof: technicianAsset.body.identificationProof,
       inventoryId: asset.body.id,
       method: "qr_scan",
       contextType: "maintenance_job",
@@ -459,8 +662,10 @@ test("Phase 6C binds cleaner, technician and viewer access to current assignment
     200,
     { cookie: viewer.cookie },
   );
-  assert.equal(history.body.verifications.length, 2);
+  assert.equal(history.body.verifications.length, 3);
   assert.ok(!("actorName" in history.body.verifications[0]));
+  assert.ok(!("conditionNote" in history.body.verifications[0]));
+  assert.ok(!("contextId" in history.body.verifications[0]));
   await request(route(organizationId, "qr/verifications"), 409, {
     cookie: viewer.cookie,
     data: {
@@ -474,5 +679,50 @@ test("Phase 6C binds cleaner, technician and viewer access to current assignment
   await request(route(organizationId, "qr/labels"), 404, {
     cookie: viewer.cookie,
     data: { inventoryId: asset.body.id, idempotencyKey: randomUUID() },
+  });
+
+  localSql(
+    `UPDATE cleaning_jobs SET status='closed' WHERE organization_id='${organizationId}' AND id='${cleaning.body.id}'`,
+  );
+  await lookup(
+    owner.cookie,
+    label.body.printablePayload,
+    "cleaning_job",
+    cleaning.body.id,
+    404,
+  );
+  localSql(
+    `UPDATE cleaning_jobs SET status='assigned' WHERE organization_id='${organizationId}' AND id='${cleaning.body.id}'`,
+  );
+
+  const replacementProof = await lookup(
+    owner.cookie,
+    label.body.printablePayload,
+    "inventory",
+    null,
+    200,
+  );
+  await request(
+    route(organizationId, `qr/labels/${label.body.id}/lifecycle`),
+    200,
+    {
+      cookie: owner.cookie,
+      data: { action: "replace", idempotencyKey: randomUUID() },
+    },
+  );
+  await request(route(organizationId, "qr/verifications"), 409, {
+    cookie: owner.cookie,
+    data: {
+      labelId: label.body.id,
+      identificationProof: replacementProof.body.identificationProof,
+      inventoryId: asset.body.id,
+      method: "qr_scan",
+      contextType: "inventory",
+      presence: "present",
+      labelIntegrity: "intact",
+      serialComparison: "matched",
+      functionalResult: "passed",
+      idempotencyKey: randomUUID(),
+    },
   });
 });

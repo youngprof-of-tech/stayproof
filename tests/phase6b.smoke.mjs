@@ -110,10 +110,20 @@ test("Phase 6B creates immutable scoped reports and non-destructive lifecycle re
     ["cleaning_job", cleaning.body.id],
     ["maintenance_job", maintenance.body.id],
   ]) {
+    const identified = await request(route(organizationId, "qr/lookup"), 200, {
+      cookie: owner.cookie,
+      data: {
+        payload: qrLabel.body.printablePayload,
+        captureMethod: "manual_payload",
+        contextType,
+        contextId,
+      },
+    });
     await request(route(organizationId, "qr/verifications"), 201, {
       cookie: owner.cookie,
       data: {
         labelId: qrLabel.body.id,
+        identificationProof: identified.body.identificationProof,
         inventoryId: asset.body.id,
         method: "qr_scan",
         contextType,

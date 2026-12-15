@@ -11,6 +11,12 @@ type Item = {
   photographRequired: number;
   functionalCheckRequired: number;
 };
+type EvidenceOption = {
+  id: string;
+  type: "cleaning" | "stay" | "maintenance";
+  label: string;
+  serverReceivedAt: string;
+};
 async function api<T>(organizationId: string, path: string, data?: object) {
   const response = await fetch(
     `/api/organizations/${encodeURIComponent(organizationId)}/${path}`,
@@ -36,22 +42,31 @@ export function QrWorkflow({
   contextId: string;
 }) {
   const [items, setItems] = useState<Item[]>([]);
+  const [evidence, setEvidence] = useState<EvidenceOption[]>([]);
   const [payload, setPayload] = useState("");
+  const [captureMethod, setCaptureMethod] = useState<
+    "camera_capture" | "manual_payload"
+  >("manual_payload");
   const [identified, setIdentified] = useState<{
-    labelId: string;
+    labelId?: string;
     inventoryId: string;
     name: string;
+    identificationProof?: string;
+    method: "qr_scan" | "manual_reference";
   } | null>(null);
   const [message, setMessage] = useState("");
   const [scanning, setScanning] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const controls = useRef<{ stop: () => void } | null>(null);
   useEffect(() => {
-    void api<{ items: Item[] }>(
+    void api<{ items: Item[]; evidence: EvidenceOption[] }>(
       organizationId,
       `qr/context?type=${contextType}&id=${encodeURIComponent(contextId)}`,
     )
-      .then((value) => setItems(value.items))
+      .then((value) => {
+        setItems(value.items);
+        setEvidence(value.evidence);
+      })
       .catch((reason: Error) => setMessage(reason.message));
     return () => controls.current?.stop();
   }, [organizationId, contextType, contextId]);
@@ -65,6 +80,7 @@ export function QrWorkflow({
         (result) => {
           if (!result) return;
           setPayload(result.getText());
+          setCaptureMethod("camera_capture");
           controls.current?.stop();
           controls.current = null;
           setScanning(false);
@@ -84,14 +100,18 @@ export function QrWorkflow({
   async function identify(event: FormEvent) {
     event.preventDefault();
     try {
-      const value = await api<
-        typeof identified & {
-          labelId: string;
-          inventoryId: string;
-          name: string;
-        }
-      >(organizationId, "qr/lookup", { payload, contextType, contextId });
-      setIdentified(value);
+      const value = await api<{
+        labelId: string;
+        inventoryId: string;
+        name: string;
+        identificationProof: string;
+      }>(organizationId, "qr/lookup", {
+        payload,
+        captureMethod,
+        contextType,
+        contextId,
+      });
+      setIdentified({ ...value, method: "qr_scan" });
       setMessage(
         "Asset identified. This does not by itself prove presence, authenticity or function.",
       );
@@ -108,8 +128,9 @@ export function QrWorkflow({
     const data = new FormData(event.currentTarget);
     await api(organizationId, "qr/verifications", {
       labelId: identified.labelId,
+      identificationProof: identified.identificationProof,
       inventoryId: identified.inventoryId,
-      method: "qr_scan",
+      method: identified.method,
       contextType,
       contextId,
       presence: String(data.get("presence")),
@@ -117,6 +138,10 @@ export function QrWorkflow({
       serialComparison: String(data.get("serialComparison")),
       functionalResult: String(data.get("functionalResult")),
       conditionNote: String(data.get("conditionNote") || ""),
+      evidenceRefs: data.getAll("evidenceRef").map((value) => {
+        const [type, id] = String(value).split(":");
+        return { type, id };
+      }),
       idempotencyKey: crypto.randomUUID(),
     });
     setIdentified(null);
@@ -177,6 +202,18 @@ export function QrWorkflow({
             <button className="text-button" onClick={() => void missing(item)}>
               Report missing
             </button>
+            <button
+              className="text-button"
+              onClick={() =>
+                setIdentified({
+                  inventoryId: item.id,
+                  name: item.name,
+                  method: "manual_reference",
+                })
+              }
+            >
+              Record by reference
+            </button>
           </article>
         ))}
       </div>
@@ -203,7 +240,10 @@ export function QrWorkflow({
           QR payload
           <input
             value={payload}
-            onChange={(event) => setPayload(event.target.value)}
+            onChange={(event) => {
+              setPayload(event.target.value);
+              setCaptureMethod("manual_payload");
+            }}
             placeholder="SPQ1.…"
             required
           />
@@ -259,6 +299,26 @@ export function QrWorkflow({
             Condition note
             <textarea name="conditionNote" maxLength={1000} />
           </label>
+          <fieldset>
+            <legend>Existing authorized evidence</legend>
+            {evidence.length ? (
+              evidence.map((option) => (
+                <label key={option.id}>
+                  <input
+                    type="checkbox"
+                    name="evidenceRef"
+                    value={`${option.type}:${option.id}`}
+                  />
+                  {option.label.replaceAll("_", " ")} · received{" "}
+                  {new Date(option.serverReceivedAt).toLocaleString()}
+                </label>
+              ))
+            ) : (
+              <small>
+                No authorized evidence is available in this workflow yet.
+              </small>
+            )}
+          </fieldset>
           <button className="button primary-button">Record observation</button>
         </form>
       )}

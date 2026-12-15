@@ -100,11 +100,13 @@ function ownerProjection(type: ReportType, source: Source): Source {
             "assetName",
             "labelReference",
             "method",
+            "identificationMethod",
             "presence",
             "labelIntegrity",
             "serialComparison",
             "serverReceivedAt",
             "reviewStatus",
+            "completionStatus",
           ]),
           disclosure:
             "Internal notes, worker details and operational history are excluded from this owner-facing snapshot.",
@@ -143,11 +145,13 @@ function ownerProjection(type: ReportType, source: Source): Source {
             "assetName",
             "labelReference",
             "method",
+            "identificationMethod",
             "presence",
             "labelIntegrity",
             "serialComparison",
             "serverReceivedAt",
             "reviewStatus",
+            "completionStatus",
           ]),
           disclosure:
             "Guest identity, internal notes, worker details and investigation notes are excluded from this owner-facing snapshot.",
@@ -353,7 +357,7 @@ export function d1Reports(db: D1Database, storage: PrivateStorage) {
           .all<Row>(),
         db
           .prepare(
-            "SELECT v.id,r.name AS assetName,q.short_reference AS labelReference,v.method,v.presence,v.label_integrity AS labelIntegrity,v.serial_comparison AS serialComparison,v.functional_result AS functionalResult,v.condition_note AS conditionNote,v.server_received_at AS serverReceivedAt,v.review_status AS reviewStatus,u.name AS actorName FROM asset_verification_events v JOIN inventory_records r ON r.organization_id=v.organization_id AND r.id=v.inventory_id LEFT JOIN asset_qr_labels q ON q.organization_id=v.organization_id AND q.id=v.label_id JOIN user u ON u.id=v.actor_id WHERE v.organization_id=? AND v.context_type='cleaning_job' AND v.context_id=? ORDER BY v.server_received_at,v.id LIMIT 300",
+            "SELECT v.id,r.name AS assetName,q.short_reference AS labelReference,v.method,v.identification_method AS identificationMethod,v.presence,v.label_integrity AS labelIntegrity,v.serial_comparison AS serialComparison,v.functional_result AS functionalResult,v.completion_status AS completionStatus,v.condition_note AS conditionNote,v.server_received_at AS serverReceivedAt,v.review_status AS reviewStatus,u.name AS actorName FROM asset_verification_events v JOIN cleaning_jobs j ON j.organization_id=v.organization_id AND j.id=v.context_id JOIN inventory_records r ON r.organization_id=v.organization_id AND r.id=v.inventory_id JOIN inventory_placements p ON p.organization_id=r.organization_id AND p.inventory_id=r.id AND p.unit_id=j.unit_id LEFT JOIN asset_qr_labels q ON q.organization_id=v.organization_id AND q.id=v.label_id JOIN user u ON u.id=v.actor_id WHERE v.organization_id=? AND v.context_type='cleaning_job' AND v.context_id=? ORDER BY v.server_received_at,v.id LIMIT 300",
           )
           .bind(a.organizationId, sourceId)
           .all<Row>(),
@@ -401,7 +405,7 @@ export function d1Reports(db: D1Database, storage: PrivateStorage) {
           .all<Row>(),
         db
           .prepare(
-            "SELECT v.id,r.name AS assetName,q.short_reference AS labelReference,v.method,v.presence,v.label_integrity AS labelIntegrity,v.serial_comparison AS serialComparison,v.functional_result AS functionalResult,v.condition_note AS conditionNote,v.server_received_at AS serverReceivedAt,v.review_status AS reviewStatus,u.name AS actorName FROM asset_verification_events v JOIN inventory_records r ON r.organization_id=v.organization_id AND r.id=v.inventory_id LEFT JOIN asset_qr_labels q ON q.organization_id=v.organization_id AND q.id=v.label_id JOIN user u ON u.id=v.actor_id WHERE v.organization_id=? AND v.context_type='maintenance_job' AND v.context_id=? ORDER BY v.server_received_at,v.id LIMIT 300",
+            "SELECT v.id,r.name AS assetName,q.short_reference AS labelReference,v.method,v.identification_method AS identificationMethod,v.presence,v.label_integrity AS labelIntegrity,v.serial_comparison AS serialComparison,v.functional_result AS functionalResult,v.completion_status AS completionStatus,v.condition_note AS conditionNote,v.server_received_at AS serverReceivedAt,v.review_status AS reviewStatus,u.name AS actorName FROM asset_verification_events v JOIN maintenance_jobs j ON j.organization_id=v.organization_id AND j.id=v.context_id AND j.inventory_id=v.inventory_id JOIN inventory_records r ON r.organization_id=v.organization_id AND r.id=v.inventory_id LEFT JOIN asset_qr_labels q ON q.organization_id=v.organization_id AND q.id=v.label_id JOIN user u ON u.id=v.actor_id WHERE v.organization_id=? AND v.context_type='maintenance_job' AND v.context_id=? ORDER BY v.server_received_at,v.id LIMIT 300",
           )
           .bind(a.organizationId, sourceId)
           .all<Row>(),
@@ -459,12 +463,6 @@ export function d1Reports(db: D1Database, storage: PrivateStorage) {
         .all<Row>(),
       db
         .prepare(
-          "SELECT v.id,r.name AS assetName,q.short_reference AS labelReference,v.method,v.context_id AS inspectionId,v.presence,v.label_integrity AS labelIntegrity,v.serial_comparison AS serialComparison,v.functional_result AS functionalResult,v.condition_note AS conditionNote,v.server_received_at AS serverReceivedAt,v.review_status AS reviewStatus,u.name AS actorName FROM asset_verification_events v JOIN stay_inspections i ON i.organization_id=v.organization_id AND i.id=v.context_id JOIN inventory_records r ON r.organization_id=v.organization_id AND r.id=v.inventory_id LEFT JOIN asset_qr_labels q ON q.organization_id=v.organization_id AND q.id=v.label_id JOIN user u ON u.id=v.actor_id WHERE v.organization_id=? AND v.context_type='stay_inspection' AND i.stay_id=? ORDER BY v.server_received_at,v.id LIMIT 300",
-        )
-        .bind(a.organizationId, sourceId)
-        .all<Row>(),
-      db
-        .prepare(
           "SELECT e.action,e.note,e.from_status AS fromStatus,e.to_status AS toStatus,e.created_at AS createdAt,u.name AS actorName FROM discrepancy_events e JOIN condition_discrepancies d ON d.organization_id=e.organization_id AND d.id=e.discrepancy_id JOIN user u ON u.id=e.actor_id WHERE d.organization_id=? AND d.stay_id=? ORDER BY e.created_at,e.id LIMIT 300",
         )
         .bind(a.organizationId, sourceId)
@@ -472,6 +470,12 @@ export function d1Reports(db: D1Database, storage: PrivateStorage) {
       db
         .prepare(
           "SELECT e.id,i.phase,e.server_received_at AS serverReceivedAt,e.device_reported_capture_at AS deviceCapturedAt,v.private_object_key AS objectKey,v.media_type AS mediaType FROM stay_inspection_evidence e JOIN stay_inspections i ON i.organization_id=e.organization_id AND i.id=e.inspection_id LEFT JOIN stay_inspection_evidence_variants v ON v.organization_id=e.organization_id AND v.evidence_id=e.id AND v.variant='display' WHERE i.organization_id=? AND i.stay_id=? ORDER BY e.server_received_at LIMIT 100",
+        )
+        .bind(a.organizationId, sourceId)
+        .all<Row>(),
+      db
+        .prepare(
+          "SELECT v.id,r.name AS assetName,q.short_reference AS labelReference,v.method,v.identification_method AS identificationMethod,v.context_id AS inspectionId,v.presence,v.label_integrity AS labelIntegrity,v.serial_comparison AS serialComparison,v.functional_result AS functionalResult,v.completion_status AS completionStatus,v.condition_note AS conditionNote,v.server_received_at AS serverReceivedAt,v.review_status AS reviewStatus,u.name AS actorName FROM asset_verification_events v JOIN stay_inspections i ON i.organization_id=v.organization_id AND i.id=v.context_id JOIN guest_stays s ON s.organization_id=i.organization_id AND s.id=i.stay_id JOIN inventory_records r ON r.organization_id=v.organization_id AND r.id=v.inventory_id JOIN inventory_placements p ON p.organization_id=r.organization_id AND p.inventory_id=r.id AND p.unit_id=s.unit_id LEFT JOIN asset_qr_labels q ON q.organization_id=v.organization_id AND q.id=v.label_id JOIN user u ON u.id=v.actor_id WHERE v.organization_id=? AND v.context_type='stay_inspection' AND i.stay_id=? ORDER BY v.server_received_at,v.id LIMIT 300",
         )
         .bind(a.organizationId, sourceId)
         .all<Row>(),

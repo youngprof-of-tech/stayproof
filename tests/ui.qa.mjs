@@ -115,6 +115,10 @@ try {
   });
   if (await openProperties.isVisible({ timeout: 5_000 }).catch(() => false))
     await openProperties.click();
+  else
+    await setupPage
+      .getByRole("button", { name: "Properties", exact: true })
+      .click();
   await setupPage.getByText("Portfolio overview").waitFor();
   const organizationId = new URL(setupPage.url()).searchParams.get(
     "organization",
@@ -188,6 +192,7 @@ try {
       `${baseURL}/?organization=${encodeURIComponent(organizationId)}`,
       { waitUntil: "domcontentloaded" },
     );
+    await page.getByRole("button", { name: "Properties", exact: true }).click();
     await page.getByText("Portfolio overview").waitFor();
     assert.equal(
       await page
@@ -249,6 +254,9 @@ try {
       `${baseURL}/?organization=${encodeURIComponent(organizationId)}`,
       { waitUntil: "domcontentloaded" },
     );
+    await interactionPage
+      .getByRole("button", { name: "Properties", exact: true })
+      .click();
     await interactionPage
       .getByRole("button", { name: /Lekki Phase 1/ })
       .click();

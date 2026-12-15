@@ -34,6 +34,9 @@ function encode(bytes: Uint8Array) {
 async function digest(payload: string) {
   return sha256(new TextEncoder().encode(payload).buffer);
 }
+async function fingerprint(value: unknown) {
+  return digest(JSON.stringify(value));
+}
 function newPayload() {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -55,7 +58,7 @@ export function d1Qr(db: D1Database) {
       )
       .bind(organizationId, userId)
       .first<{ role: string; scope: string | null }>();
-    if (member) {
+    if (member && managerRoles.has(member.role)) {
       const locationIds =
         member.role === "manager" && member.scope !== "company"
           ? (
@@ -125,40 +128,53 @@ export function d1Qr(db: D1Database) {
     contextType: string,
     contextId?: string,
   ) {
-    if (canManage(a)) return locationAllowed(a, String(row.locationId));
-    if (a.role === "owner_viewer")
-      return Boolean(row.unitId && a.unitIds?.includes(String(row.unitId)));
-    if (!contextId || !locationAllowed(a, String(row.locationId))) return false;
-    if (a.role === "cleaner" && contextType === "cleaning_job") {
+    const locationId = String(row.locationId);
+    const unitId = row.unitId ? String(row.unitId) : null;
+    const inventoryId = String(row.inventoryId ?? row.id);
+    if (contextType === "inventory")
+      return (
+        !contextId &&
+        ((canManage(a) && locationAllowed(a, locationId)) ||
+          (a.role === "owner_viewer" &&
+            Boolean(unitId && a.unitIds?.includes(unitId))))
+      );
+    if (!locationAllowed(a, locationId)) return false;
+    if (!contextId || a.role === "owner_viewer") return false;
+    if (contextType === "cleaning_job" && unitId) {
+      const job = await db
+        .prepare(
+          "SELECT assigned_cleaner_id AS assignedCleanerId FROM cleaning_jobs WHERE organization_id=? AND id=? AND location_id=? AND unit_id=? AND status IN ('draft','scheduled','assigned','in_progress','correction_requested') LIMIT 1",
+        )
+        .bind(a.organizationId, contextId, locationId, unitId)
+        .first<Row>();
+      return Boolean(
+        job &&
+        (canManage(a) ||
+          (a.role === "cleaner" && job.assignedCleanerId === a.userId)),
+      );
+    }
+    if (contextType === "stay_inspection" && unitId) {
+      if (!canManage(a)) return false;
       return Boolean(
         await db
           .prepare(
-            "SELECT 1 FROM cleaning_jobs WHERE organization_id=? AND id=? AND assigned_cleaner_id=? AND location_id=? AND unit_id=? AND status NOT IN ('cancelled','closed') LIMIT 1",
+            "SELECT 1 FROM stay_inspections i JOIN guest_stays s ON s.organization_id=i.organization_id AND s.id=i.stay_id WHERE i.organization_id=? AND i.id=? AND i.status='draft' AND s.status NOT IN ('completed','cancelled') AND s.location_id=? AND s.unit_id=? LIMIT 1",
           )
-          .bind(
-            a.organizationId,
-            contextId,
-            a.userId,
-            row.locationId,
-            row.unitId,
-          )
+          .bind(a.organizationId, contextId, locationId, unitId)
           .first(),
       );
     }
-    if (a.role === "maintenance" && contextType === "maintenance_job") {
+    if (contextType === "maintenance_job") {
+      const job = await db
+        .prepare(
+          "SELECT assigned_worker_id AS assignedWorkerId FROM maintenance_jobs WHERE organization_id=? AND id=? AND location_id=? AND inventory_id=? AND status IN ('reported','assigned','in_progress','correction_required') LIMIT 1",
+        )
+        .bind(a.organizationId, contextId, locationId, inventoryId)
+        .first<Row>();
       return Boolean(
-        await db
-          .prepare(
-            "SELECT 1 FROM maintenance_jobs WHERE organization_id=? AND id=? AND assigned_worker_id=? AND location_id=? AND inventory_id=? AND status NOT IN ('closed','cancelled') LIMIT 1",
-          )
-          .bind(
-            a.organizationId,
-            contextId,
-            a.userId,
-            row.locationId,
-            row.inventoryId ?? row.id,
-          )
-          .first(),
+        job &&
+        (canManage(a) ||
+          (a.role === "maintenance" && job.assignedWorkerId === a.userId)),
       );
     }
     return false;
@@ -171,6 +187,53 @@ export function d1Qr(db: D1Database) {
       .bind(scope.organizationId, inventoryId)
       .first<Row>();
     return row;
+  }
+  async function reviewContextAllowed(scope: QrAccess, row: Row) {
+    if (row.contextType === "inventory") return true;
+    if (!row.contextId) return false;
+    if (row.contextType === "cleaning_job")
+      return Boolean(
+        await db
+          .prepare(
+            "SELECT 1 FROM cleaning_jobs j JOIN inventory_placements p ON p.organization_id=j.organization_id AND p.inventory_id=? AND p.unit_id=j.unit_id WHERE j.organization_id=? AND j.id=? AND j.location_id=? AND j.status NOT IN ('closed','cancelled') LIMIT 1",
+          )
+          .bind(
+            row.inventoryId,
+            scope.organizationId,
+            row.contextId,
+            row.locationId,
+          )
+          .first(),
+      );
+    if (row.contextType === "stay_inspection")
+      return Boolean(
+        await db
+          .prepare(
+            "SELECT 1 FROM stay_inspections i JOIN guest_stays s ON s.organization_id=i.organization_id AND s.id=i.stay_id JOIN inventory_placements p ON p.organization_id=i.organization_id AND p.inventory_id=? AND p.unit_id=s.unit_id WHERE i.organization_id=? AND i.id=? AND s.location_id=? LIMIT 1",
+          )
+          .bind(
+            row.inventoryId,
+            scope.organizationId,
+            row.contextId,
+            row.locationId,
+          )
+          .first(),
+      );
+    if (row.contextType === "maintenance_job")
+      return Boolean(
+        await db
+          .prepare(
+            "SELECT 1 FROM maintenance_jobs WHERE organization_id=? AND id=? AND location_id=? AND inventory_id=? AND status NOT IN ('verified','closed') LIMIT 1",
+          )
+          .bind(
+            scope.organizationId,
+            row.contextId,
+            row.locationId,
+            row.inventoryId,
+          )
+          .first(),
+      );
+    return false;
   }
   async function replay(scope: QrAccess, key: string) {
     return db
@@ -232,8 +295,12 @@ export function d1Qr(db: D1Database) {
           .first<Row>();
         if (
           !context ||
-          !canManage(scope) ||
-          !locationAllowed(scope, String(context.locationId))
+          !(await contextAllowed(
+            scope,
+            { ...context, id: "" },
+            contextType,
+            contextId,
+          ))
         )
           return null;
         rows = (
@@ -247,11 +314,46 @@ export function d1Qr(db: D1Database) {
       }
       return rows;
     },
+    async contextEvidence(
+      scope: QrAccess,
+      contextType: "cleaning_job" | "stay_inspection" | "maintenance_job",
+      contextId: string,
+    ) {
+      const authorized = await this.contextAssets(
+        scope,
+        contextType,
+        contextId,
+      );
+      if (!authorized) return null;
+      if (contextType === "cleaning_job")
+        return (
+          await db
+            .prepare(
+              "SELECT id,'cleaning' AS type,stage AS label,server_received_at AS serverReceivedAt FROM evidence_items WHERE organization_id=? AND cleaning_job_id=? ORDER BY server_received_at DESC,id DESC LIMIT 50",
+            )
+            .bind(scope.organizationId, contextId)
+            .all<Row>()
+        ).results;
+      if (contextType === "stay_inspection")
+        return (
+          await db
+            .prepare(
+              "SELECT id,'stay' AS type,stage AS label,server_received_at AS serverReceivedAt FROM stay_inspection_evidence WHERE organization_id=? AND inspection_id=? ORDER BY server_received_at DESC,id DESC LIMIT 50",
+            )
+            .bind(scope.organizationId, contextId)
+            .all<Row>()
+        ).results;
+      return (
+        await db
+          .prepare(
+            "SELECT id,'maintenance' AS type,kind AS label,server_received_at AS serverReceivedAt FROM maintenance_evidence WHERE organization_id=? AND job_id=? ORDER BY server_received_at DESC,id DESC LIMIT 50",
+          )
+          .bind(scope.organizationId, contextId)
+          .all<Row>()
+      ).results;
+    },
     async generate(scope: QrAccess, inventoryId: string, key: string) {
       if (!canManage(scope)) return { error: "forbidden" } as const;
-      const previous = await replay(scope, key);
-      if (previous)
-        return { ...previous, replayed: true, printablePayload: null };
       const item = await asset(scope, inventoryId);
       if (
         !item ||
@@ -262,6 +364,11 @@ export function d1Qr(db: D1Database) {
         )
       )
         return { error: "scope" } as const;
+      const previous = await replay(scope, key);
+      if (previous)
+        return previous.inventoryId === inventoryId
+          ? { ...previous, replayed: true, printablePayload: null }
+          : ({ error: "idempotency" } as const);
       const current = await db
         .prepare(
           "SELECT id FROM asset_qr_labels WHERE organization_id=? AND inventory_id=? AND status IN ('pending_attachment','active','damaged','lost') LIMIT 1",
@@ -323,7 +430,7 @@ export function d1Qr(db: D1Database) {
           .all(),
         db
           .prepare(
-            "SELECT v.id,v.method,v.context_type AS contextType,v.context_id AS contextId,v.presence,v.label_integrity AS labelIntegrity,v.serial_comparison AS serialComparison,v.functional_result AS functionalResult,v.condition_note AS conditionNote,v.device_observed_at AS deviceObservedAt,v.server_received_at AS serverReceivedAt,v.review_status AS reviewStatus,u.name AS actorName FROM asset_verification_events v JOIN user u ON u.id=v.actor_id WHERE v.organization_id=? AND v.inventory_id=? ORDER BY v.server_received_at DESC,v.id DESC LIMIT 100",
+            "SELECT v.id,v.method,v.identification_method AS identificationMethod,v.context_type AS contextType,v.context_id AS contextId,v.presence,v.label_integrity AS labelIntegrity,v.serial_comparison AS serialComparison,v.functional_result AS functionalResult,v.completion_status AS completionStatus,v.condition_note AS conditionNote,v.device_observed_at AS deviceObservedAt,v.server_received_at AS serverReceivedAt,v.review_status AS reviewStatus,u.name AS actorName FROM asset_verification_events v JOIN user u ON u.id=v.actor_id WHERE v.organization_id=? AND v.inventory_id=? ORDER BY v.server_received_at DESC,v.id DESC LIMIT 100",
           )
           .bind(scope.organizationId, inventoryId)
           .all(),
@@ -356,11 +463,13 @@ export function d1Qr(db: D1Database) {
             ? {
                 id: row.id,
                 method: row.method,
+                identificationMethod: row.identificationMethod,
                 presence: row.presence,
                 labelIntegrity: row.labelIntegrity,
                 serialComparison: row.serialComparison,
                 serverReceivedAt: row.serverReceivedAt,
                 reviewStatus: row.reviewStatus,
+                completionStatus: row.completionStatus,
               }
             : row,
         ),
@@ -399,46 +508,60 @@ export function d1Qr(db: D1Database) {
       if (!canManage(scope)) return false;
       const row = await db
         .prepare(
-          "SELECT v.review_status AS reviewStatus,p.location_id AS locationId FROM asset_verification_events v JOIN inventory_placements p ON p.organization_id=v.organization_id AND p.inventory_id=v.inventory_id WHERE v.organization_id=? AND v.id=?",
+          "SELECT v.review_status AS reviewStatus,v.actor_id AS actorId,v.inventory_id AS inventoryId,v.context_type AS contextType,v.context_id AS contextId,p.location_id AS locationId FROM asset_verification_events v JOIN inventory_placements p ON p.organization_id=v.organization_id AND p.inventory_id=v.inventory_id WHERE v.organization_id=? AND v.id=?",
         )
         .bind(scope.organizationId, verificationId)
         .first<Row>();
-      if (!row || !locationAllowed(scope, String(row.locationId))) return false;
+      if (
+        !row ||
+        row.actorId === scope.userId ||
+        !locationAllowed(scope, String(row.locationId)) ||
+        !(await reviewContextAllowed(scope, row)) ||
+        (input.action === "correction_required" &&
+          !["recorded", "review_required", "reviewed"].includes(
+            String(row.reviewStatus),
+          )) ||
+        (input.action === "reviewed" &&
+          !["recorded", "review_required", "correction_required"].includes(
+            String(row.reviewStatus),
+          ))
+      )
+        return false;
       const now = new Date().toISOString();
-      const result = await db
-        .prepare(
-          "UPDATE asset_verification_events SET review_status=? WHERE organization_id=? AND id=? AND review_status=?",
-        )
-        .bind(
-          input.action,
-          scope.organizationId,
-          verificationId,
-          row.reviewStatus,
-        )
-        .run();
-      if (!result.meta.changes) return false;
-      await db
-        .prepare(
-          "INSERT INTO asset_verification_review_events VALUES (?,?,?,?,?,?,?)",
-        )
-        .bind(
-          crypto.randomUUID(),
-          scope.organizationId,
-          verificationId,
-          scope.userId,
-          input.action,
-          input.note,
-          now,
-        )
-        .run();
-      return true;
+      const results = await db.batch([
+        db
+          .prepare(
+            "INSERT INTO asset_verification_review_events (id,organization_id,verification_id,actor_id,action,note,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM asset_verification_events WHERE organization_id=? AND id=? AND review_status=? AND actor_id<>?)",
+          )
+          .bind(
+            crypto.randomUUID(),
+            scope.organizationId,
+            verificationId,
+            scope.userId,
+            input.action,
+            input.note,
+            now,
+            scope.organizationId,
+            verificationId,
+            row.reviewStatus,
+            scope.userId,
+          ),
+        db
+          .prepare(
+            "UPDATE asset_verification_events SET review_status=? WHERE organization_id=? AND id=? AND review_status=? AND actor_id<>?",
+          )
+          .bind(
+            input.action,
+            scope.organizationId,
+            verificationId,
+            row.reviewStatus,
+            scope.userId,
+          ),
+      ]);
+      return Boolean(results[0].meta.changes && results[1].meta.changes);
     },
     async lifecycle(scope: QrAccess, labelId: string, input: QrLifecycleInput) {
       if (!canManage(scope)) return { error: "forbidden" } as const;
-      if (input.action === "replace") {
-        const prior = await replay(scope, input.idempotencyKey);
-        if (prior) return { ...prior, replayed: true, printablePayload: null };
-      }
       const label = await db
         .prepare(
           "SELECT q.*,p.location_id AS locationId FROM asset_qr_labels q JOIN inventory_placements p ON p.organization_id=q.organization_id AND p.inventory_id=q.inventory_id WHERE q.organization_id=? AND q.id=?",
@@ -447,6 +570,27 @@ export function d1Qr(db: D1Database) {
         .first<Row>();
       if (!label || !locationAllowed(scope, String(label.locationId)))
         return { error: "scope" } as const;
+      const operation = `label_${input.action}`;
+      const requestFingerprint = await fingerprint({ labelId, ...input });
+      const priorOperation = await db
+        .prepare(
+          "SELECT request_fingerprint AS requestFingerprint,result_id AS resultId FROM qr_operation_idempotency WHERE organization_id=? AND actor_id=? AND operation=? AND idempotency_key=?",
+        )
+        .bind(
+          scope.organizationId,
+          scope.userId,
+          operation,
+          input.idempotencyKey,
+        )
+        .first<Row>();
+      if (priorOperation)
+        return priorOperation.requestFingerprint === requestFingerprint
+          ? {
+              id: priorOperation.resultId,
+              replayed: true,
+              printablePayload: null,
+            }
+          : ({ error: "idempotency" } as const);
       const transitions: Record<string, [string[], string]> = {
         confirm_attachment: [["pending_attachment"], "active"],
         mark_damaged: [["active"], "damaged"],
@@ -470,7 +614,24 @@ export function d1Qr(db: D1Database) {
       const now = new Date().toISOString();
       if (input.action !== "replace") {
         const attached = input.action === "confirm_attachment";
-        await db.batch([
+        const results = await db.batch([
+          db
+            .prepare(
+              "INSERT INTO asset_qr_label_events (id,organization_id,label_id,actor_id,action,from_status,to_status,detail_json,created_at) SELECT ?,?,?,?,?,?,?,NULL,? WHERE EXISTS (SELECT 1 FROM asset_qr_labels WHERE organization_id=? AND id=? AND status=?)",
+            )
+            .bind(
+              crypto.randomUUID(),
+              scope.organizationId,
+              labelId,
+              scope.userId,
+              input.action,
+              label.status,
+              next,
+              now,
+              scope.organizationId,
+              labelId,
+              label.status,
+            ),
           db
             .prepare(
               `UPDATE asset_qr_labels SET status=?,attached_by=CASE WHEN ? THEN ? ELSE attached_by END,attached_at=CASE WHEN ? THEN ? ELSE attached_at END,ended_by=CASE WHEN ? THEN NULL ELSE ? END,ended_at=CASE WHEN ? THEN NULL ELSE ? END WHERE organization_id=? AND id=? AND status=?`,
@@ -491,21 +652,22 @@ export function d1Qr(db: D1Database) {
             ),
           db
             .prepare(
-              "INSERT INTO asset_qr_label_events VALUES (?,?,?,?,?,?,?,?,?)",
+              "INSERT INTO qr_operation_idempotency VALUES (?,?,?,?,?,?,?,?)",
             )
             .bind(
-              crypto.randomUUID(),
               scope.organizationId,
-              labelId,
               scope.userId,
-              input.action,
-              label.status,
-              next,
-              null,
+              operation,
+              input.idempotencyKey,
+              requestFingerprint,
+              labelId,
+              labelId,
               now,
             ),
         ]);
-        return { id: labelId, status: next };
+        return results[0].meta.changes && results[1].meta.changes
+          ? { id: labelId, status: next }
+          : ({ error: "state" } as const);
       }
       const payload = newPayload();
       const replacementId = crypto.randomUUID();
@@ -565,10 +727,39 @@ export function d1Qr(db: D1Database) {
               JSON.stringify({ replacedLabelId: labelId }),
               now,
             ),
+          db
+            .prepare(
+              "INSERT INTO qr_operation_idempotency VALUES (?,?,?,?,?,?,?,?)",
+            )
+            .bind(
+              scope.organizationId,
+              scope.userId,
+              operation,
+              input.idempotencyKey,
+              requestFingerprint,
+              labelId,
+              replacementId,
+              now,
+            ),
         ]);
       } catch {
-        const prior = await replay(scope, input.idempotencyKey);
-        if (prior) return { ...prior, replayed: true, printablePayload: null };
+        const prior = await db
+          .prepare(
+            "SELECT request_fingerprint AS requestFingerprint,result_id AS resultId FROM qr_operation_idempotency WHERE organization_id=? AND actor_id=? AND operation=? AND idempotency_key=?",
+          )
+          .bind(
+            scope.organizationId,
+            scope.userId,
+            operation,
+            input.idempotencyKey,
+          )
+          .first<Row>();
+        if (prior?.requestFingerprint === requestFingerprint)
+          return {
+            id: prior.resultId,
+            replayed: true,
+            printablePayload: null,
+          };
         return { error: "state" } as const;
       }
       return {
@@ -621,7 +812,28 @@ export function d1Qr(db: D1Database) {
         !currentStates.has(String(label.labelStatus))
       )
         return null;
-      return label;
+      const identificationProof = newPayload();
+      const issuedAt = now.toISOString();
+      const expiresAt = new Date(now.getTime() + 5 * 60_000).toISOString();
+      await db
+        .prepare(
+          "INSERT INTO qr_identification_grants (id,organization_id,actor_id,inventory_id,label_id,token_digest,capture_method,context_type,context_id,issued_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        )
+        .bind(
+          crypto.randomUUID(),
+          scope.organizationId,
+          scope.userId,
+          label.inventoryId,
+          label.labelId,
+          await digest(identificationProof),
+          input.captureMethod,
+          input.contextType,
+          input.contextId ?? null,
+          issuedAt,
+          expiresAt,
+        )
+        .run();
+      return { ...label, identificationProof, expiresAt };
     },
     async verify(scope: QrAccess, input: QrVerificationInput) {
       const item = await asset(scope, input.inventoryId);
@@ -633,7 +845,12 @@ export function d1Qr(db: D1Database) {
         return { error: "scope" } as const;
       if (input.method === "manual_absence" && input.presence !== "missing")
         return { error: "input" } as const;
-      if (input.method === "qr_scan" && !input.labelId)
+      if (
+        input.method === "qr_scan" &&
+        (!input.labelId || !input.identificationProof)
+      )
+        return { error: "input" } as const;
+      if (input.method !== "qr_scan" && input.identificationProof)
         return { error: "input" } as const;
       if (input.labelId) {
         const label = await db
@@ -649,16 +866,54 @@ export function d1Qr(db: D1Database) {
         )
           return { error: "label" } as const;
       }
+      const requestFingerprint = await fingerprint({
+        inventoryId: input.inventoryId,
+        labelId: input.labelId ?? null,
+        method: input.method,
+        contextType: input.contextType,
+        contextId: input.contextId ?? null,
+        presence: input.presence,
+        labelIntegrity: input.labelIntegrity ?? null,
+        serialComparison: input.serialComparison ?? null,
+        functionalResult: input.functionalResult ?? null,
+        conditionNote: input.conditionNote ?? null,
+        deviceObservedAt: input.deviceObservedAt ?? null,
+        evidenceRefs: input.evidenceRefs,
+      });
       const replay = await db
         .prepare(
-          "SELECT id FROM asset_verification_events WHERE organization_id=? AND actor_id=? AND idempotency_key=?",
+          "SELECT id,request_fingerprint AS requestFingerprint,review_status AS reviewStatus,completion_status AS completionStatus FROM asset_verification_events WHERE organization_id=? AND actor_id=? AND idempotency_key=?",
         )
         .bind(scope.organizationId, scope.userId, input.idempotencyKey)
-        .first<{ id: string }>();
-      if (replay) return { id: replay.id, replayed: true };
+        .first<Row>();
+      if (replay)
+        return replay.requestFingerprint === requestFingerprint
+          ? {
+              id: replay.id,
+              replayed: true,
+              reviewStatus: replay.reviewStatus,
+              completionStatus: replay.completionStatus,
+            }
+          : ({ error: "idempotency" } as const);
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
+      const requirements = await db
+        .prepare(
+          "SELECT serial_comparison_required AS serialRequired,photograph_required AS photographRequired,functional_check_required AS functionalRequired FROM asset_verification_requirements WHERE organization_id=? AND inventory_id=?",
+        )
+        .bind(scope.organizationId, input.inventoryId)
+        .first<Row>();
+      const serialRequired = Boolean(requirements?.serialRequired);
+      const photographRequired = Boolean(requirements?.photographRequired);
+      const functionalRequired = Boolean(requirements?.functionalRequired);
+      const incomplete =
+        (serialRequired &&
+          !["matched", "mismatched"].includes(input.serialComparison ?? "")) ||
+        (photographRequired && input.evidenceRefs.length === 0) ||
+        (functionalRequired &&
+          !["passed", "failed"].includes(input.functionalResult ?? ""));
       const reviewRequired =
+        incomplete ||
         input.presence !== "present" ||
         input.serialComparison === "mismatched" ||
         ["damaged", "missing", "suspected_replacement"].includes(
@@ -692,10 +947,51 @@ export function d1Qr(db: D1Database) {
                 : null;
         if (!allowedEvidence) return { error: "evidence" } as const;
       }
+      let identificationGrant: Row | null = null;
+      if (input.method === "qr_scan") {
+        identificationGrant = await db
+          .prepare(
+            "SELECT id,capture_method AS captureMethod FROM qr_identification_grants WHERE organization_id=? AND actor_id=? AND inventory_id=? AND label_id=? AND token_digest=? AND context_type=? AND ((context_id IS NULL AND ? IS NULL) OR context_id=?) AND consumed_at IS NULL AND expires_at>? LIMIT 1",
+          )
+          .bind(
+            scope.organizationId,
+            scope.userId,
+            input.inventoryId,
+            input.labelId,
+            await digest(input.identificationProof!),
+            input.contextType,
+            input.contextId ?? null,
+            input.contextId ?? null,
+            now,
+          )
+          .first<Row>();
+        if (!identificationGrant) return { error: "identification" } as const;
+      }
+      const identificationMethod =
+        input.method === "qr_scan"
+          ? identificationGrant!.captureMethod
+          : input.method === "manual_reference"
+            ? "manual_reference"
+            : "manual_absence";
       const statements: D1PreparedStatement[] = [
+        ...(identificationGrant
+          ? [
+              db
+                .prepare(
+                  "UPDATE qr_identification_grants SET consumed_at=? WHERE organization_id=? AND id=? AND actor_id=? AND consumed_at IS NULL AND expires_at>?",
+                )
+                .bind(
+                  now,
+                  scope.organizationId,
+                  identificationGrant.id,
+                  scope.userId,
+                  now,
+                ),
+            ]
+          : []),
         db
           .prepare(
-            "INSERT INTO asset_verification_events (id,organization_id,inventory_id,label_id,actor_id,method,context_type,context_id,presence,label_integrity,serial_comparison,functional_result,condition_note,device_observed_at,server_received_at,review_status,idempotency_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO asset_verification_events (id,organization_id,inventory_id,label_id,actor_id,method,context_type,context_id,presence,label_integrity,serial_comparison,functional_result,condition_note,device_observed_at,server_received_at,review_status,idempotency_key,identification_grant_id,identification_method,completion_status,serial_required_snapshot,photograph_required_snapshot,functional_required_snapshot,request_fingerprint) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM qr_identification_grants WHERE organization_id=? AND id=? AND actor_id=? AND consumed_at=?)",
           )
           .bind(
             id,
@@ -715,6 +1011,18 @@ export function d1Qr(db: D1Database) {
             now,
             reviewRequired ? "review_required" : "recorded",
             input.idempotencyKey,
+            identificationGrant?.id ?? null,
+            identificationMethod,
+            incomplete ? "incomplete" : "complete",
+            serialRequired ? 1 : 0,
+            photographRequired ? 1 : 0,
+            functionalRequired ? 1 : 0,
+            requestFingerprint,
+            identificationGrant?.id ?? null,
+            scope.organizationId,
+            identificationGrant?.id ?? null,
+            scope.userId,
+            now,
           ),
         ...input.evidenceRefs.map((evidence) =>
           db
@@ -731,11 +1039,15 @@ export function d1Qr(db: D1Database) {
             ),
         ),
       ];
-      await db.batch(statements);
+      const results = await db.batch(statements);
+      const observationResult = results[identificationGrant ? 1 : 0];
+      if (!observationResult.meta.changes)
+        return { error: "identification" } as const;
       return {
         id,
         replayed: false,
         reviewStatus: reviewRequired ? "review_required" : "recorded",
+        completionStatus: incomplete ? "incomplete" : "complete",
         serverReceivedAt: now,
       };
     },

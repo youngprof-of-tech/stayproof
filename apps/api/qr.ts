@@ -18,12 +18,16 @@ export const qrLifecycleInput = z.strictObject({
 });
 export const qrLookupInput = z.strictObject({
   payload: z.string().trim().min(20).max(160),
+  captureMethod: z
+    .enum(["camera_capture", "manual_payload"])
+    .default("manual_payload"),
   contextType: z
     .enum(["inventory", "cleaning_job", "stay_inspection", "maintenance_job"])
     .default("inventory"),
   contextId: uuid.optional(),
 });
 export const qrVerificationInput = z.strictObject({
+  identificationProof: z.string().trim().min(20).max(160).optional(),
   labelId: uuid.optional(),
   inventoryId: uuid,
   method: z.enum(["qr_scan", "manual_reference", "manual_absence"]),

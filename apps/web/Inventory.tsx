@@ -1113,6 +1113,9 @@ function QrIdentity({
     functionalCheckRequired: false,
   });
   const [scanInput, setScanInput] = useState("");
+  const [captureMethod, setCaptureMethod] = useState<
+    "camera_capture" | "manual_payload"
+  >("manual_payload");
   const [scanning, setScanning] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const scannerRef = useRef<{ stop: () => void } | null>(null);
@@ -1122,6 +1125,7 @@ function QrIdentity({
     inventoryId: string;
     name: string;
     labelStatus: string;
+    identificationProof: string;
   } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1217,6 +1221,7 @@ function QrIdentity({
         method: "POST",
         data: {
           payload: String(data.get("payload")),
+          captureMethod,
           contextType: "inventory",
         },
       });
@@ -1245,6 +1250,7 @@ function QrIdentity({
         (result) => {
           if (!result) return;
           setScanInput(result.getText());
+          setCaptureMethod("camera_capture");
           scannerRef.current?.stop();
           scannerRef.current = null;
           setScanning(false);
@@ -1275,6 +1281,7 @@ function QrIdentity({
       method: "POST",
       data: {
         labelId: identified.labelId,
+        identificationProof: identified.identificationProof,
         inventoryId: identified.inventoryId,
         method: "qr_scan",
         contextType: "inventory",
@@ -1458,7 +1465,10 @@ function QrIdentity({
           <input
             name="payload"
             value={scanInput}
-            onChange={(event) => setScanInput(event.target.value)}
+            onChange={(event) => {
+              setScanInput(event.target.value);
+              setCaptureMethod("manual_payload");
+            }}
             placeholder="SPQ1.…"
             required
           />
