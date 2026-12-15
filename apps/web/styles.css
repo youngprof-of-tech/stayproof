@@ -2931,6 +2931,152 @@ body:has(.dashboard-shell) .workspace-card {
   object-fit: cover;
   background: #e6eeea;
 }
+
+.responsible-stay {
+  display: grid;
+  gap: 1rem;
+}
+
+.responsible-stay .section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.responsible-stay .section-heading h3,
+.responsible-stay .section-heading p {
+  margin: 0.2rem 0;
+}
+
+.responsible-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.responsible-metrics article,
+.responsible-grid form,
+.responsible-detail,
+.responsible-list {
+  background: #fff;
+  border: 1px solid var(--line, #d7e2dc);
+  border-radius: 1rem;
+  padding: 1rem;
+}
+
+.responsible-metrics article {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+}
+
+.responsible-metrics article span {
+  grid-column: 1 / -1;
+  color: var(--muted, #58706b);
+  font-size: 0.86rem;
+}
+
+.responsible-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.responsible-grid form,
+.responsible-grid form label {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.responsible-grid form {
+  align-content: start;
+}
+
+.responsible-grid input,
+.responsible-grid select,
+.responsible-grid textarea {
+  width: 100%;
+  min-height: 2.8rem;
+  border: 1px solid var(--line, #cbdad2);
+  border-radius: 0.65rem;
+  padding: 0.7rem;
+  background: #fff;
+}
+
+.responsible-grid button {
+  min-height: 44px;
+}
+
+.responsible-grid textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.responsible-grid .check-row {
+  display: flex;
+  align-items: center;
+}
+
+.responsible-grid .check-row input {
+  width: 1.2rem;
+  min-height: 1.2rem;
+}
+
+.responsible-evidence-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.responsible-evidence-state span,
+.status-pill {
+  border-radius: 999px;
+  background: #eef3ef;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.82rem;
+}
+
+.status-pill.active {
+  background: #dff2d5;
+  color: #24572d;
+}
+
+.responsible-list {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.responsible-list > button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  text-align: left;
+  border: 1px solid var(--line, #d7e2dc);
+  background: #fff;
+  border-radius: 0.75rem;
+  padding: 0.8rem;
+}
+
+.responsible-list > button span:first-child {
+  display: grid;
+}
+
+@media (max-width: 760px) {
+  .responsible-stay .section-heading,
+  .responsible-list > button {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .responsible-metrics,
+  .responsible-grid {
+    grid-template-columns: 1fr;
+  }
+}
 .owner-evidence-grid span {
   display: block;
   padding: 9px;

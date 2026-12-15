@@ -28,6 +28,7 @@ import { d1OwnerViewer } from "./adapters/owner-viewer";
 import { d1TeamInvitations } from "./adapters/team-invitations";
 import { d1Reports } from "./adapters/reports";
 import { d1Qr } from "./adapters/qr";
+import { d1ResponsibleStay } from "./adapters/responsible-stay";
 import {
   stayCreateInput,
   stayTransitionInput,
@@ -97,6 +98,12 @@ import {
   qrReviewInput,
   qrVerificationInput,
 } from "./qr";
+import {
+  responsibleStayParticipationInput,
+  responsibleStayProgramInput,
+  responsibleStayReadingInput,
+  responsibleStayReviewInput,
+} from "./responsible-stay";
 
 interface Env {
   DB: D1Database;
@@ -1258,6 +1265,138 @@ export default {
                 })
               : json({ error: "Evidence not found." }, 404);
           }
+        }
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const responsibleStayMatch = path.match(
+        /^\/api\/organizations\/([^/]+)\/responsible-stay(?:\/(configuration|participations))?(?:\/([^/]+))?(?:\/(readings|review))?$/,
+      );
+      if (responsibleStayMatch) {
+        const organizationId = decodeURIComponent(responsibleStayMatch[1]);
+        const resource = responsibleStayMatch[2];
+        const participationId = responsibleStayMatch[3]
+          ? decodeURIComponent(responsibleStayMatch[3])
+          : undefined;
+        const action = responsibleStayMatch[4];
+        const service = d1ResponsibleStay(env.DB);
+        const access = await service.access(session.user.id, organizationId);
+        if (!access)
+          return json({ error: "Responsible Stay workspace not found." }, 404);
+        if (!resource && request.method === "GET")
+          return json(await service.dashboard(access));
+        if (resource === "configuration" && request.method === "POST") {
+          const parsed = responsibleStayProgramInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!parsed.success)
+            return json({ error: "Check the programme configuration." }, 400);
+          const value = await service.configure(access, parsed.data);
+          return "error" in value
+            ? json(
+                {
+                  error:
+                    value.error === "conflict"
+                      ? "Programme settings changed. Refresh and retry."
+                      : "Programme configuration is invalid or out of scope.",
+                },
+                value.error === "conflict"
+                  ? 409
+                  : value.error === "forbidden"
+                    ? 403
+                    : 400,
+              )
+            : json(value);
+        }
+        if (
+          resource === "participations" &&
+          !participationId &&
+          request.method === "POST"
+        ) {
+          const parsed = responsibleStayParticipationInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          const key = request.headers.get("Idempotency-Key") ?? "";
+          if (!parsed.success || key.length < 8 || key.length > 100)
+            return json({ error: "Participation record is invalid." }, 400);
+          const value = await service.enroll(access, parsed.data, key);
+          return "error" in value
+            ? json(
+                {
+                  error:
+                    value.error === "disabled"
+                      ? "Responsible Stay is not active."
+                      : "The stay cannot participate under the current programme.",
+                },
+                value.error === "idempotency" ? 409 : 400,
+              )
+            : json(value, value.replayed ? 200 : 201);
+        }
+        if (
+          resource === "participations" &&
+          participationId &&
+          !action &&
+          request.method === "GET"
+        ) {
+          const value = await service.detail(access, participationId);
+          return value
+            ? json(value)
+            : json({ error: "Participation not found." }, 404);
+        }
+        if (
+          resource === "participations" &&
+          participationId &&
+          action === "readings" &&
+          request.method === "POST"
+        ) {
+          const parsed = responsibleStayReadingInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!parsed.success)
+            return json({ error: "Meter reading is invalid." }, 400);
+          const value = await service.recordReading(
+            access,
+            participationId,
+            parsed.data,
+          );
+          return "error" in value
+            ? json(
+                {
+                  error:
+                    value.error === "evidence"
+                      ? "Reliable readings require authorized photographic evidence."
+                      : "The meter reading could not be recorded.",
+                },
+                value.error === "duplicate" ? 409 : 400,
+              )
+            : json(value, 201);
+        }
+        if (
+          resource === "participations" &&
+          participationId &&
+          action === "review" &&
+          request.method === "POST"
+        ) {
+          const parsed = responsibleStayReviewInput.safeParse(
+            await request.json().catch(() => null),
+          );
+          if (!parsed.success)
+            return json({ error: "Review decision is invalid." }, 400);
+          const value = await service.review(
+            access,
+            participationId,
+            parsed.data,
+          );
+          return "error" in value
+            ? json(
+                {
+                  error:
+                    value.error === "incomplete"
+                      ? "Condition evidence or an investigation still requires review."
+                      : "Review transition is unavailable or changed.",
+                },
+                409,
+              )
+            : json(value);
         }
         return json({ error: "Method not allowed." }, 405);
       }

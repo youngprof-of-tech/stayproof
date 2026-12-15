@@ -73,3 +73,11 @@ Phase 3 must include negative tests for cross-organization access, unassigned lo
 - Maintenance personnel identify and verify only the persistent asset assigned through their exact authorized maintenance job.
 - Owner Viewers receive sanitized read-only verification history only for apartments with current grants. They cannot resolve tokens, generate or change labels, or submit/review observations.
 - Every request rechecks current D1 authorization. A printed token is never an access credential.
+
+## Phase 6D Responsible Stay permissions
+
+- Owners, administrators and managers configure and review the optional programme only inside current location scope.
+- Cleaners, Maintenance identities and Owner Viewers cannot configure participation, meter readings or reward decisions.
+- Participating stays must belong to an active configured apartment and retain the applicable rules version.
+- Reliable meter observations may reference only private evidence already authorized for that stay.
+- Reward approval never authorizes payment. External fulfilment is an attributable record with a required external reference.

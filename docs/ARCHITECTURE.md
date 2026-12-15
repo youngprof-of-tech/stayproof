@@ -30,6 +30,7 @@ Business logic must not accept a Cloudflare binding or database row shape direct
 - **Occupancy condition** owns lightweight stay references, guest issue reports and pre/post-stay comparisons.
 - **Evidence** owns private originals, derived variants, metadata and authorized delivery.
 - **Discrepancy** owns observations under investigation, findings and resolutions.
+- **Responsible Stay** owns optional programme rules, per-stay participation snapshots, meter observations and external-reward review history while referencing Occupancy, Evidence, Inventory and Discrepancy identities.
 - **Maintenance basics** owns facility/asset service observations and work history at the depth approved for Phase 5.
 - **Guard Lite** later associates devices and events with Inventory records. It has no duplicate asset catalog.
 
@@ -139,3 +140,9 @@ These rules remain in provider-neutral service contracts. The D1 adapter impleme
 ## QR physical identity boundary
 
 QR generation and decoding remain provider-neutral application functions. The browser creates and decodes images locally with open-source libraries; the Worker authorizes opaque-token resolution and records observations in D1. Printed `SPQ1` payloads are hostname-independent, so a custom domain, PostgreSQL migration or alternative hosting provider does not require replacing labels. Future BLE devices associate with the same permanent inventory record rather than replacing QR or inventory identity.
+
+## Phase 6D Responsible Stay boundary
+
+`apps/api/responsible-stay.ts` defines provider-neutral inputs and `apps/api/adapters/responsible-stay.ts` translates them to D1. The module references existing stay, inspection, discrepancy, QR and private-evidence identities; it does not own duplicate inventory, photographs or booking records. Rules are immutable versions and each participating stay stores the applicable version.
+
+Meter observations record provenance and reliability. Only two reliable readings for the same unit produce measured consumption; unreliable sources remain undetermined. Reward records represent manager decisions and external fulfilment references, never payment execution or financial custody. A future PostgreSQL adapter can preserve these contracts with transactions and row locking.

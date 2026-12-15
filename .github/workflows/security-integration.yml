@@ -14,12 +14,14 @@ on:
       - "tests/phase6b.smoke.mjs"
       - "tests/phase6c.smoke.mjs"
       - "tests/phase6c-bulk.mjs"
+      - "tests/phase6d.smoke.mjs"
       - ".github/workflows/security-integration.yml"
   push:
     branches:
       - phase-6a/team-invitations
       - phase-6b/evidence-privacy-export
       - phase-6c/qr-asset-verification
+      - phase-6d/responsible-stay
 
 permissions:
   contents: read
@@ -75,6 +77,7 @@ jobs:
           npm run test:phase6b
           npm run test:phase6c
           npm run test:phase6c:bulk
+          npm run test:phase6d
       - name: Shutdown isolated Worker
         if: always()
         run: |
