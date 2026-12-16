@@ -13,9 +13,11 @@ import type { Membership } from "../api/organizations";
 import { imageVariant } from "./Cleaning";
 import { QrWorkflow } from "./QrWorkflow";
 import {
+  confirmOfflineRecord,
   discardOfflineDraft,
   queueEvidenceUpload,
   queueJsonMutation,
+  listOfflineDrafts,
   saveOfflineDraft,
 } from "./offline";
 
@@ -215,12 +217,30 @@ export function Stays({ organization }: { organization: Membership }) {
     setComparison(null);
   }
   async function openInspection(stayId: string, inspectionId: string) {
-    setInspection(
-      await call<Inspection>(
-        organization.id,
-        `stays/${stayId}/inspections/${inspectionId}`,
-      ),
+    const detail = await call<Inspection>(
+      organization.id,
+      `stays/${stayId}/inspections/${inspectionId}`,
     );
+    const drafts = await listOfflineDrafts({
+      organizationId: organization.id,
+      workflow: "stay_inspection",
+      resourcePrefix: `${inspectionId}:`,
+    });
+    setInspection({
+      ...detail,
+      items: detail.items.map((item) => {
+        const draft = drafts.find(
+          (candidate) => candidate.payload.inspectionItemId === item.id,
+        );
+        return draft
+          ? {
+              ...item,
+              condition: String(draft.payload.condition ?? item.condition),
+              notes: String(draft.payload.notes ?? item.notes ?? ""),
+            }
+          : item;
+      }),
+    });
   }
   async function openInvestigation(discrepancyId: string) {
     if (!selected) return;
@@ -253,7 +273,7 @@ export function Stays({ organization }: { organization: Membership }) {
     const scope = {
       organizationId: organization.id,
       workflow: "stay_inspection" as const,
-      resourceId: inspection.id,
+      resourceId: `${inspection.id}:${item.id}`,
     };
     const body = {
       inspectionItemId: item.id,
@@ -323,30 +343,28 @@ export function Stays({ organization }: { organization: Membership }) {
     form.append("captureOffset", String(-new Date().getTimezoneOffset()));
     const path = `/api/organizations/${encodeURIComponent(organization.id)}/stays/${selected.id}/inspections/${inspection.id}/evidence`;
     const key = crypto.randomUUID();
-    const queue = () =>
-      queueEvidenceUpload({
-        scope: {
-          organizationId: organization.id,
-          workflow: "evidence",
-          resourceId: `${inspection.id}:${item.id}`,
-        },
-        path,
-        idempotencyKey: key,
-        fields: {
-          observationId: item.observationId!,
-          ...(file.lastModified
-            ? { deviceCapturedAt: new Date(file.lastModified).toISOString() }
-            : {}),
-          captureOffset: String(-new Date().getTimezoneOffset()),
-        },
-        files: [
-          { field: "original", file },
-          { field: "thumbnail", file: thumbnail },
-          { field: "display", file: display },
-        ],
-      });
+    const queued = await queueEvidenceUpload({
+      scope: {
+        organizationId: organization.id,
+        workflow: "evidence",
+        resourceId: `${inspection.id}:${item.id}`,
+      },
+      path,
+      idempotencyKey: key,
+      fields: {
+        observationId: item.observationId!,
+        ...(file.lastModified
+          ? { deviceCapturedAt: new Date(file.lastModified).toISOString() }
+          : {}),
+        captureOffset: String(-new Date().getTimezoneOffset()),
+      },
+      files: [
+        { field: "original", file },
+        { field: "thumbnail", file: thumbnail },
+        { field: "display", file: display },
+      ],
+    });
     if (!navigator.onLine) {
-      await queue();
       setNotice(
         "Inspection photograph saved on this device and waiting to upload.",
       );
@@ -356,8 +374,7 @@ export function Stays({ organization }: { organization: Membership }) {
       method: "POST",
       headers: { "Idempotency-Key": key },
       body: form,
-    }).catch(async () => {
-      await queue();
+    }).catch(() => {
       setNotice("Upload interrupted. Photograph is waiting on this device.");
       return null;
     });
@@ -368,6 +385,7 @@ export function Stays({ organization }: { organization: Membership }) {
       };
       throw new Error(body.error ?? "Photo upload failed.");
     }
+    await confirmOfflineRecord(queued.id, key);
     await openInspection(selected.id, inspection.id);
   }
   useEffect(() => {

@@ -22,3 +22,7 @@ Automated browser simulation does not replace physical Android testing. Human ac
 10. Verify layouts at 320, 360, 390 and 430 px, keyboard accessibility on desktop, battery impact and data usage.
 
 Record device model, Android/Chrome version, network, timestamps, request count, storage use, result and evidence. Do not use real guest information or customer photographs. Product-owner acceptance must be recorded separately.
+
+## Automated prerequisites completed in Phase 6E.1
+
+Executable tests now cover abandoned upload claims, lease renewal beyond the original timeout, two concurrent synchronizers, identity switching during fetch, logout purge with a late response, sequential version reconciliation, role revocation, lost evidence responses with stable idempotency, quota exhaustion, successful Blob cleanup, complete QR draft restoration and offline page close/reopen. These reduce but do not replace the physical journeys above.

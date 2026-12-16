@@ -25,4 +25,6 @@ Supported images must be no larger than 8 MiB each. Keep the browser open until 
 
 ## Conflicts and account changes
 
-If work requires review, confirm the task with a manager. Do not recreate the asset, inspection or job. Signing out removes the current account's unsynchronized records from the browser. Synchronize first if the work must be retained. A disconnected device cannot receive a remote purge command.
+If work requires review, confirm the task with a manager. Do not recreate the asset, inspection or job. Signing out warns when unsynchronized work exists and removes that account's local records only after confirmation. Synchronize first if the work must be retained. A disconnected device cannot receive a remote purge command.
+
+Closing or restarting the browser does not submit work. After StayProof has been opened online once, a minimal shell may reopen without connectivity, but current authorization cannot be confirmed offline. Reconnect with the same account to recover and synchronize retained work. Never interpret the cached shell as proof that an assignment or QR label remains active.

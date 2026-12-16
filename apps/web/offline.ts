@@ -4,31 +4,23 @@ export type OfflineWorkflow =
   | "maintenance"
   | "qr_observation"
   | "evidence";
-
 export type OfflineQueueStatus =
-  | "waiting"
-  | "uploading"
-  | "synchronized"
-  | "conflict"
-  | "requires_review"
-  | "failed";
-
+  "waiting" | "uploading" | "conflict" | "requires_review" | "failed";
 type Scope = {
   actorHash: string;
   organizationId: string;
   workflow: OfflineWorkflow;
   resourceId: string;
 };
-
-type DraftRecord = Scope & {
+export type DraftRecord = Scope & {
   id: string;
-  schemaVersion: 1;
+  schemaVersion: 2;
   payload: Record<string, unknown>;
   baseVersion: number | null;
   savedAt: string;
   expiresAt: string;
+  byteSize: number;
 };
-
 type QueuedFile = {
   field: string;
   name: string;
@@ -36,10 +28,9 @@ type QueuedFile = {
   lastModified: number;
   blob: Blob;
 };
-
 export type QueueRecord = Scope & {
   id: string;
-  schemaVersion: 1;
+  schemaVersion: 2;
   requestKind: "json" | "multipart" | "binary";
   method: "POST" | "PATCH";
   path: string;
@@ -54,30 +45,46 @@ export type QueueRecord = Scope & {
   nextAttemptAt: string;
   createdAt: string;
   updatedAt: string;
-  serverReceivedAt: string | null;
+  operationOwner: string | null;
+  operationLeaseExpiresAt: number | null;
   error: string | null;
   byteSize: number;
 };
-
 type Lease = { id: "sync"; owner: string; expiresAt: number };
+type Receipt = {
+  id: string;
+  kind: "receipt";
+  actorHash: string;
+  organizationId: string;
+  workflow: OfflineWorkflow;
+  resourceId: string;
+  idempotencyKey: string;
+  receivedAt: string;
+  expiresAt: string;
+};
 
 const DATABASE = "stayproof-field-v1";
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 const STORE_DRAFTS = "drafts";
 const STORE_QUEUE = "queue";
 const STORE_META = "meta";
 const MAX_LOCAL_BYTES = 50 * 1024 * 1024;
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const DRAFT_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
+const ABANDONED_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+const RECEIPT_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+const DEFAULT_LEASE_MS = 30_000;
 const events = new EventTarget();
 let actorHash = "";
+let identityEpoch = 0;
+let activeSynchronization: AbortController | null = null;
+let leaseMs = DEFAULT_LEASE_MS;
 
 const requestResult = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
-
 const transactionDone = (transaction: IDBTransaction) =>
   new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => resolve();
@@ -111,8 +118,14 @@ async function hash(value: string) {
     .join("");
 }
 
-export async function configureOfflineIdentity(email: string | null) {
-  actorHash = email ? await hash(email) : "";
+export async function configureOfflineIdentity(stableAccountId: string | null) {
+  const next = stableAccountId ? await hash(stableAccountId) : "";
+  if (next === actorHash) return;
+  identityEpoch += 1;
+  activeSynchronization?.abort("Authenticated account changed.");
+  activeSynchronization = null;
+  actorHash = next;
+  if (actorHash) await maintainOfflineStorage();
   events.dispatchEvent(new Event("change"));
 }
 
@@ -125,7 +138,7 @@ export function normalizeOfflineStorageError(error: unknown) {
   return error instanceof DOMException &&
     ["QuotaExceededError", "NS_ERROR_DOM_QUOTA_REACHED"].includes(error.name)
     ? new Error(
-        "Device storage is full. Remove synchronized drafts or free browser storage before continuing.",
+        "Device storage is full. Synchronize or discard reviewed local work, or free browser storage before continuing.",
       )
     : error;
 }
@@ -141,13 +154,7 @@ async function all<T>(storeName: string) {
   return result;
 }
 
-async function localBytes() {
-  return (await all<QueueRecord>(STORE_QUEUE))
-    .filter((record) => record.actorHash === actorHash)
-    .reduce((total, record) => total + record.byteSize, 0);
-}
-
-async function put(storeName: string, value: unknown) {
+async function put(storeName: string, value: unknown, notify = true) {
   const db = await database();
   const transaction = db.transaction(storeName, "readwrite");
   transaction.objectStore(storeName).put(value);
@@ -158,16 +165,32 @@ async function put(storeName: string, value: unknown) {
   } finally {
     db.close();
   }
-  events.dispatchEvent(new Event("change"));
+  if (notify) events.dispatchEvent(new Event("change"));
 }
 
-async function remove(storeName: string, id: string) {
+async function remove(storeName: string, id: string, notify = true) {
   const db = await database();
   const transaction = db.transaction(storeName, "readwrite");
   transaction.objectStore(storeName).delete(id);
   await transactionDone(transaction);
   db.close();
-  events.dispatchEvent(new Event("change"));
+  if (notify) events.dispatchEvent(new Event("change"));
+}
+
+async function localBytes() {
+  const [queue, drafts] = await Promise.all([
+    all<QueueRecord>(STORE_QUEUE),
+    all<DraftRecord>(STORE_DRAFTS),
+  ]);
+  return [...queue, ...drafts]
+    .filter((record) => record.actorHash === actorHash)
+    .reduce((total, record) => total + (record.byteSize ?? 0), 0);
+}
+async function assertStorageCapacity(incomingBytes: number, replacedBytes = 0) {
+  if ((await localBytes()) - replacedBytes + incomingBytes > MAX_LOCAL_BYTES)
+    throw new Error(
+      "Offline storage is limited to 50 MB per signed-in account on this device.",
+    );
 }
 
 export async function saveOfflineDraft(
@@ -176,16 +199,22 @@ export async function saveOfflineDraft(
   baseVersion: number | null,
 ) {
   const id = scopedId(scope);
+  const existing = (await all<DraftRecord>(STORE_DRAFTS)).find(
+    (draft) => draft.id === id && draft.actorHash === actorHash,
+  );
+  const byteSize = new TextEncoder().encode(JSON.stringify(payload)).length;
+  await assertStorageCapacity(byteSize, existing?.byteSize ?? 0);
   const savedAt = new Date();
   const record: DraftRecord = {
     ...scope,
     actorHash,
     id,
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload,
     baseVersion,
     savedAt: savedAt.toISOString(),
     expiresAt: new Date(savedAt.getTime() + DRAFT_LIFETIME_MS).toISOString(),
+    byteSize,
   };
   await put(STORE_DRAFTS, record);
   return record;
@@ -193,14 +222,10 @@ export async function saveOfflineDraft(
 
 export async function readOfflineDraft(scope: Omit<Scope, "actorHash">) {
   const id = scopedId(scope);
-  const db = await database();
-  const transaction = db.transaction(STORE_DRAFTS, "readonly");
-  const record = await requestResult<DraftRecord | undefined>(
-    transaction.objectStore(STORE_DRAFTS).get(id),
+  const record = (await all<DraftRecord>(STORE_DRAFTS)).find(
+    (draft) => draft.id === id && draft.actorHash === actorHash,
   );
-  await transactionDone(transaction);
-  db.close();
-  if (!record || record.actorHash !== actorHash) return null;
+  if (!record) return null;
   if (Date.parse(record.expiresAt) <= Date.now()) {
     await remove(STORE_DRAFTS, id);
     return null;
@@ -208,6 +233,22 @@ export async function readOfflineDraft(scope: Omit<Scope, "actorHash">) {
   return record;
 }
 
+export async function listOfflineDrafts(input: {
+  organizationId: string;
+  workflow: OfflineWorkflow;
+  resourcePrefix: string;
+}) {
+  return (await all<DraftRecord>(STORE_DRAFTS))
+    .filter(
+      (draft) =>
+        draft.actorHash === actorHash &&
+        draft.organizationId === input.organizationId &&
+        draft.workflow === input.workflow &&
+        draft.resourceId.startsWith(input.resourcePrefix) &&
+        Date.parse(draft.expiresAt) > Date.now(),
+    )
+    .sort((a, b) => a.savedAt.localeCompare(b.savedAt));
+}
 export async function discardOfflineDraft(scope: Omit<Scope, "actorHash">) {
   await remove(STORE_DRAFTS, scopedId(scope));
 }
@@ -222,12 +263,13 @@ function commonQueueRecord(
   QueueRecord,
   "requestKind" | "body" | "fields" | "files" | "contentType" | "byteSize"
 > {
+  if (!actorHash) throw new Error("Sign in again before saving offline work.");
   const time = new Date().toISOString();
   return {
     ...scope,
     actorHash,
     id: crypto.randomUUID(),
-    schemaVersion: 1,
+    schemaVersion: 2,
     method,
     path,
     idempotencyKey,
@@ -237,7 +279,8 @@ function commonQueueRecord(
     nextAttemptAt: time,
     createdAt: time,
     updatedAt: time,
-    serverReceivedAt: null,
+    operationOwner: null,
+    operationLeaseExpiresAt: null,
     error: null,
   };
 }
@@ -256,6 +299,7 @@ export async function queueJsonMutation(input: {
       "This decision must be confirmed by the server while online.",
     );
   const byteSize = new TextEncoder().encode(JSON.stringify(input.body)).length;
+  await assertStorageCapacity(byteSize);
   const record: QueueRecord = {
     ...commonQueueRecord(
       input.scope,
@@ -298,10 +342,7 @@ export async function queueEvidenceUpload(input: {
       blob: file.slice(0, file.size, file.type),
     };
   });
-  if ((await localBytes()) + byteSize > MAX_LOCAL_BYTES)
-    throw new Error(
-      "Offline evidence storage is limited to 50 MB per signed-in account on this device.",
-    );
+  await assertStorageCapacity(byteSize);
   const record: QueueRecord = {
     ...commonQueueRecord(
       input.scope,
@@ -321,10 +362,6 @@ export async function queueEvidenceUpload(input: {
   return record;
 }
 
-async function updateQueue(record: QueueRecord) {
-  await put(STORE_QUEUE, { ...record, updatedAt: new Date().toISOString() });
-}
-
 async function acquireLease(owner: string) {
   const db = await database();
   const transaction = db.transaction(STORE_META, "readwrite");
@@ -335,12 +372,32 @@ async function acquireLease(owner: string) {
     db.close();
     return false;
   }
-  store.put({ id: "sync", owner, expiresAt: Date.now() + 30_000 });
+  store.put({ id: "sync", owner, expiresAt: Date.now() + leaseMs });
   await transactionDone(transaction);
   db.close();
   return true;
 }
-
+async function renewLease(owner: string) {
+  const db = await database();
+  const transaction = db.transaction(STORE_META, "readwrite");
+  const store = transaction.objectStore(STORE_META);
+  const current = await requestResult<Lease | undefined>(store.get("sync"));
+  if (!current || current.owner !== owner || current.expiresAt <= Date.now()) {
+    transaction.abort();
+    db.close();
+    return false;
+  }
+  store.put({ id: "sync", owner, expiresAt: Date.now() + leaseMs });
+  await transactionDone(transaction);
+  db.close();
+  return true;
+}
+async function ownsLease(owner: string) {
+  const lease = (await all<Lease>(STORE_META)).find(
+    (entry) => entry.id === "sync",
+  );
+  return lease?.owner === owner && lease.expiresAt > Date.now();
+}
 async function releaseLease(owner: string) {
   const db = await database();
   const transaction = db.transaction(STORE_META, "readwrite");
@@ -368,25 +425,274 @@ function requestBody(record: QueueRecord) {
   return body;
 }
 
+async function claimRecord(id: string, owner: string, expectedActor: string) {
+  const db = await database();
+  const transaction = db.transaction(STORE_QUEUE, "readwrite");
+  const store = transaction.objectStore(STORE_QUEUE);
+  const record = await requestResult<QueueRecord | undefined>(store.get(id));
+  if (
+    !record ||
+    record.actorHash !== expectedActor ||
+    !["waiting", "failed"].includes(record.status)
+  ) {
+    transaction.abort();
+    db.close();
+    return null;
+  }
+  record.status = "uploading";
+  record.operationOwner = owner;
+  record.operationLeaseExpiresAt = Date.now() + leaseMs;
+  record.updatedAt = new Date().toISOString();
+  store.put(record);
+  await transactionDone(transaction);
+  db.close();
+  events.dispatchEvent(new Event("change"));
+  return record;
+}
+
+async function updateClaimedRecord(
+  candidate: QueueRecord,
+  owner: string,
+  expectedActor: string,
+) {
+  const db = await database();
+  const transaction = db.transaction(STORE_QUEUE, "readwrite");
+  const store = transaction.objectStore(STORE_QUEUE);
+  const current = await requestResult<QueueRecord | undefined>(
+    store.get(candidate.id),
+  );
+  if (
+    !current ||
+    current.actorHash !== expectedActor ||
+    current.operationOwner !== owner
+  ) {
+    transaction.abort();
+    db.close();
+    return false;
+  }
+  store.put({ ...candidate, updatedAt: new Date().toISOString() });
+  await transactionDone(transaction);
+  db.close();
+  events.dispatchEvent(new Event("change"));
+  return true;
+}
+
+async function renewClaimLease(
+  id: string,
+  owner: string,
+  expectedActor: string,
+) {
+  const db = await database();
+  const transaction = db.transaction(STORE_QUEUE, "readwrite");
+  const store = transaction.objectStore(STORE_QUEUE);
+  const record = await requestResult<QueueRecord | undefined>(store.get(id));
+  if (
+    !record ||
+    record.actorHash !== expectedActor ||
+    record.operationOwner !== owner ||
+    record.status !== "uploading"
+  ) {
+    transaction.abort();
+    db.close();
+    return false;
+  }
+  record.operationLeaseExpiresAt = Date.now() + leaseMs;
+  store.put(record);
+  await transactionDone(transaction);
+  db.close();
+  return true;
+}
+
+async function completeClaim(
+  record: QueueRecord,
+  owner: string,
+  expectedActor: string,
+) {
+  const db = await database();
+  const transaction = db.transaction([STORE_QUEUE, STORE_META], "readwrite");
+  const queue = transaction.objectStore(STORE_QUEUE);
+  const current = await requestResult<QueueRecord | undefined>(
+    queue.get(record.id),
+  );
+  if (
+    !current ||
+    current.actorHash !== expectedActor ||
+    current.operationOwner !== owner
+  ) {
+    transaction.abort();
+    db.close();
+    return false;
+  }
+  queue.delete(record.id);
+  const receivedAt = new Date().toISOString();
+  const receipt: Receipt = {
+    id: `receipt:${record.id}`,
+    kind: "receipt",
+    actorHash: expectedActor,
+    organizationId: record.organizationId,
+    workflow: record.workflow,
+    resourceId: record.resourceId,
+    idempotencyKey: record.idempotencyKey,
+    receivedAt,
+    expiresAt: new Date(Date.now() + RECEIPT_LIFETIME_MS).toISOString(),
+  };
+  transaction.objectStore(STORE_META).put(receipt);
+  await transactionDone(transaction);
+  db.close();
+  events.dispatchEvent(new Event("change"));
+  return true;
+}
+
+async function sessionMatches(expectedActor: string, signal: AbortSignal) {
+  const response = await fetch("/api/auth/get-session", {
+    credentials: "same-origin",
+    signal,
+  });
+  if (!response.ok) return false;
+  const value = (await response.json()) as {
+    user?: { id?: string; email?: string };
+  } | null;
+  const stableId = value?.user?.id ?? value?.user?.email;
+  return Boolean(stableId) && (await hash(stableId!)) === expectedActor;
+}
+
+async function reconcileSequentialVersions(
+  completed: QueueRecord,
+  canonicalVersion: number | null,
+) {
+  if (canonicalVersion === null) return;
+  const db = await database();
+  const transaction = db.transaction(STORE_QUEUE, "readwrite");
+  const store = transaction.objectStore(STORE_QUEUE);
+  const records = await requestResult<QueueRecord[]>(store.getAll());
+  for (const record of records) {
+    if (
+      record.actorHash !== completed.actorHash ||
+      record.organizationId !== completed.organizationId ||
+      record.workflow !== completed.workflow ||
+      record.resourceId !== completed.resourceId ||
+      record.createdAt <= completed.createdAt ||
+      !["waiting", "failed"].includes(record.status) ||
+      record.baseVersion !== completed.baseVersion
+    )
+      continue;
+    record.baseVersion = canonicalVersion;
+    if (record.body && typeof record.body.version === "number")
+      record.body.version = canonicalVersion;
+    store.put(record);
+  }
+  await transactionDone(transaction);
+  db.close();
+}
+
+export async function maintainOfflineStorage() {
+  const now = Date.now();
+  const db = await database();
+  const transaction = db.transaction(
+    [STORE_DRAFTS, STORE_QUEUE, STORE_META],
+    "readwrite",
+  );
+  const drafts = transaction.objectStore(STORE_DRAFTS);
+  for (const draft of await requestResult<DraftRecord[]>(drafts.getAll()))
+    if (Date.parse(draft.expiresAt) <= now) drafts.delete(draft.id);
+  const meta = transaction.objectStore(STORE_META);
+  const activeLease = await requestResult<Lease | undefined>(meta.get("sync"));
+  const queue = transaction.objectStore(STORE_QUEUE);
+  for (const record of await requestResult<QueueRecord[]>(queue.getAll())) {
+    if ((record.status as string) === "synchronized") {
+      queue.delete(record.id);
+    } else if (
+      record.status === "uploading" &&
+      (!record.operationLeaseExpiresAt ||
+        record.operationLeaseExpiresAt <= now) &&
+      (!activeLease ||
+        activeLease.expiresAt <= now ||
+        activeLease.owner !== record.operationOwner)
+    ) {
+      record.status = "waiting";
+      record.operationOwner = null;
+      record.operationLeaseExpiresAt = null;
+      record.nextAttemptAt = new Date().toISOString();
+      record.error = "Interrupted synchronization recovered for safe retry.";
+      queue.put(record);
+    } else if (
+      Date.parse(record.createdAt) + ABANDONED_LIFETIME_MS <= now &&
+      !["conflict", "requires_review"].includes(record.status)
+    ) {
+      record.status = "requires_review";
+      record.operationOwner = null;
+      record.operationLeaseExpiresAt = null;
+      record.error =
+        "This unsynchronized record is older than 30 days. Review it before retrying or discarding.";
+      queue.put(record);
+    }
+  }
+  for (const entry of await requestResult<Array<Lease | Receipt>>(
+    meta.getAll(),
+  ))
+    if (
+      "kind" in entry &&
+      entry.kind === "receipt" &&
+      Date.parse(entry.expiresAt) <= now
+    )
+      meta.delete(entry.id);
+  await transactionDone(transaction);
+  db.close();
+  events.dispatchEvent(new Event("change"));
+}
+
 export async function synchronizeOfflineQueue(organizationId?: string) {
-  if (!navigator.onLine) return { synchronized: 0, remaining: 0 };
-  if (!actorHash) return { synchronized: 0, remaining: 0 };
+  if (!navigator.onLine || !actorHash) return { synchronized: 0, remaining: 0 };
+  await maintainOfflineStorage();
+  const expectedActor = actorHash;
+  const expectedEpoch = identityEpoch;
   const owner = crypto.randomUUID();
   if (!(await acquireLease(owner))) return { synchronized: 0, remaining: 0 };
+  const controller = new AbortController();
+  activeSynchronization?.abort("A newer synchronization started.");
+  activeSynchronization = controller;
   let synchronized = 0;
+  let currentRecordId: string | null = null;
+  const renewal = globalThis.setInterval(
+    () => {
+      void Promise.all([
+        renewLease(owner),
+        currentRecordId
+          ? renewClaimLease(currentRecordId, owner, expectedActor)
+          : Promise.resolve(true),
+      ]).then(([leaseRenewed, claimRenewed]) => {
+        if (!leaseRenewed || !claimRenewed)
+          controller.abort("Synchronization lease was lost.");
+      });
+    },
+    Math.max(25, Math.floor(leaseMs / 3)),
+  );
   try {
+    if (!(await sessionMatches(expectedActor, controller.signal))) {
+      controller.abort("Session identity changed.");
+      return { synchronized: 0, remaining: 0 };
+    }
     const records = (await all<QueueRecord>(STORE_QUEUE))
       .filter(
         (record) =>
-          record.actorHash === actorHash &&
+          record.actorHash === expectedActor &&
           (!organizationId || record.organizationId === organizationId) &&
           ["waiting", "failed"].includes(record.status) &&
           Date.parse(record.nextAttemptAt) <= Date.now(),
       )
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    for (const record of records) {
-      record.status = "uploading";
-      await updateQueue(record);
+    for (const candidate of records) {
+      if (
+        controller.signal.aborted ||
+        actorHash !== expectedActor ||
+        identityEpoch !== expectedEpoch ||
+        !(await ownsLease(owner)) ||
+        !(await sessionMatches(expectedActor, controller.signal))
+      )
+        break;
+      const record = await claimRecord(candidate.id, owner, expectedActor);
+      if (!record) continue;
+      currentRecordId = record.id;
       try {
         const headers: Record<string, string> = {
           "Idempotency-Key": record.idempotencyKey,
@@ -402,15 +708,36 @@ export async function synchronizeOfflineQueue(organizationId?: string) {
           method: record.method,
           headers,
           body: requestBody(record),
+          credentials: "same-origin",
+          signal: controller.signal,
         });
+        if (
+          controller.signal.aborted ||
+          actorHash !== expectedActor ||
+          identityEpoch !== expectedEpoch ||
+          !(await ownsLease(owner)) ||
+          !(await sessionMatches(expectedActor, controller.signal))
+        )
+          break;
         if (response.ok) {
-          record.status = "synchronized";
-          record.serverReceivedAt = new Date().toISOString();
-          record.error = null;
-          await updateQueue(record);
-          synchronized += 1;
+          let canonicalVersion: number | null = null;
+          try {
+            const value = (await response.clone().json()) as {
+              version?: unknown;
+            };
+            if (typeof value.version === "number")
+              canonicalVersion = value.version;
+          } catch {
+            /* Evidence endpoints need not return JSON. */
+          }
+          await reconcileSequentialVersions(record, canonicalVersion);
+          currentRecordId = null;
+          if (await completeClaim(record, owner, expectedActor))
+            synchronized += 1;
           continue;
         }
+        record.operationOwner = owner;
+        record.operationLeaseExpiresAt = Date.now() + leaseMs;
         if ([401, 403].includes(response.status)) {
           record.status = "requires_review";
           record.error =
@@ -420,15 +747,26 @@ export async function synchronizeOfflineQueue(organizationId?: string) {
           record.error =
             "The server record changed, was reassigned, replaced or closed. Review before retrying.";
         } else throw new Error(`Server returned ${response.status}.`);
-        await updateQueue(record);
+        currentRecordId = null;
+        await updateClaimedRecord(record, owner, expectedActor);
       } catch (error) {
+        if (
+          actorHash !== expectedActor ||
+          identityEpoch !== expectedEpoch ||
+          controller.signal.aborted
+        )
+          break;
         record.attemptCount += 1;
         record.status = "failed";
+        record.operationOwner = owner;
+        record.operationLeaseExpiresAt = Date.now() + leaseMs;
         record.error =
           error instanceof Error ? error.message : "Synchronization failed.";
-        const backoff = Math.min(300_000, 2 ** record.attemptCount * 1000);
-        record.nextAttemptAt = new Date(Date.now() + backoff).toISOString();
-        await updateQueue(record);
+        record.nextAttemptAt = new Date(
+          Date.now() + Math.min(300_000, 2 ** record.attemptCount * 1000),
+        ).toISOString();
+        currentRecordId = null;
+        await updateClaimedRecord(record, owner, expectedActor);
         if (!navigator.onLine) break;
       }
     }
@@ -437,31 +775,59 @@ export async function synchronizeOfflineQueue(organizationId?: string) {
       remaining: (await offlineQueueSummary(organizationId)).pending,
     };
   } finally {
+    clearInterval(renewal);
+    if (activeSynchronization === controller) activeSynchronization = null;
     await releaseLease(owner);
   }
 }
 
 export async function retryOfflineRecord(id: string) {
-  const records = await all<QueueRecord>(STORE_QUEUE);
-  const record = records.find(
+  const record = (await all<QueueRecord>(STORE_QUEUE)).find(
     (candidate) => candidate.id === id && candidate.actorHash === actorHash,
   );
   if (!record) return;
   record.status = "waiting";
   record.nextAttemptAt = new Date().toISOString();
+  record.operationOwner = null;
+  record.operationLeaseExpiresAt = null;
   record.error = null;
-  await updateQueue(record);
+  await put(STORE_QUEUE, record);
   return synchronizeOfflineQueue(record.organizationId);
 }
-
 export async function discardOfflineRecord(id: string) {
-  const records = await all<QueueRecord>(STORE_QUEUE);
-  const record = records.find(
+  const record = (await all<QueueRecord>(STORE_QUEUE)).find(
     (candidate) => candidate.id === id && candidate.actorHash === actorHash,
   );
   if (record) await remove(STORE_QUEUE, id);
 }
-
+export async function confirmOfflineRecord(id: string, idempotencyKey: string) {
+  const record = (await all<QueueRecord>(STORE_QUEUE)).find(
+    (candidate) =>
+      candidate.id === id &&
+      candidate.actorHash === actorHash &&
+      candidate.idempotencyKey === idempotencyKey,
+  );
+  if (!record) return false;
+  const db = await database();
+  const transaction = db.transaction([STORE_QUEUE, STORE_META], "readwrite");
+  transaction.objectStore(STORE_QUEUE).delete(record.id);
+  const receivedAt = new Date().toISOString();
+  transaction.objectStore(STORE_META).put({
+    id: `receipt:${record.id}`,
+    kind: "receipt",
+    actorHash,
+    organizationId: record.organizationId,
+    workflow: record.workflow,
+    resourceId: record.resourceId,
+    idempotencyKey,
+    receivedAt,
+    expiresAt: new Date(Date.now() + RECEIPT_LIFETIME_MS).toISOString(),
+  } satisfies Receipt);
+  await transactionDone(transaction);
+  db.close();
+  events.dispatchEvent(new Event("change"));
+  return true;
+}
 export async function offlineQueueSummary(organizationId?: string) {
   const records = (await all<QueueRecord>(STORE_QUEUE)).filter(
     (record) =>
@@ -482,31 +848,55 @@ export async function offlineQueueSummary(organizationId?: string) {
 
 export async function purgeOfflineAccount() {
   if (!actorHash) return;
+  identityEpoch += 1;
+  activeSynchronization?.abort("Local account data is being removed.");
+  activeSynchronization = null;
   const current = actorHash;
   const db = await database();
-  const transaction = db.transaction([STORE_DRAFTS, STORE_QUEUE], "readwrite");
-  for (const storeName of [STORE_DRAFTS, STORE_QUEUE]) {
+  const transaction = db.transaction(
+    [STORE_DRAFTS, STORE_QUEUE, STORE_META],
+    "readwrite",
+  );
+  for (const storeName of [STORE_DRAFTS, STORE_QUEUE, STORE_META]) {
     const store = transaction.objectStore(storeName);
-    const values = await requestResult<Array<DraftRecord | QueueRecord>>(
-      store.getAll(),
-    );
+    const values = await requestResult<
+      Array<DraftRecord | QueueRecord | Receipt>
+    >(store.getAll());
     for (const value of values)
-      if (value.actorHash === current) store.delete(value.id);
+      if ("actorHash" in value && value.actorHash === current)
+        store.delete(value.id);
   }
   await transactionDone(transaction);
   db.close();
   actorHash = "";
   events.dispatchEvent(new Event("change"));
 }
-
 export function subscribeOfflineStatus(listener: () => void) {
   events.addEventListener("change", listener);
   return () => events.removeEventListener("change", listener);
 }
-
 export const offlineLimits = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   maximumAccountBytes: MAX_LOCAL_BYTES,
   maximumFileBytes: MAX_FILE_BYTES,
   draftLifetimeMs: DRAFT_LIFETIME_MS,
+  abandonedLifetimeMs: ABANDONED_LIFETIME_MS,
 };
+
+export async function __resetOfflineForTests() {
+  activeSynchronization?.abort();
+  activeSynchronization = null;
+  actorHash = "";
+  identityEpoch = 0;
+  leaseMs = DEFAULT_LEASE_MS;
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(DATABASE);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+    request.onblocked = () =>
+      reject(new Error("Offline test database blocked."));
+  });
+}
+export function __setOfflineLeaseForTests(value: number) {
+  leaseMs = Math.max(75, value);
+}

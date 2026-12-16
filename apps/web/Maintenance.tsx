@@ -16,6 +16,7 @@ import {
 import type { Membership } from "../api/organizations";
 import { QrWorkflow } from "./QrWorkflow";
 import {
+  confirmOfflineRecord,
   discardOfflineDraft,
   queueEvidenceUpload,
   readOfflineDraft,
@@ -188,23 +189,21 @@ export function Maintenance({ organization }: { organization: Membership }) {
     setError("");
     const key = crypto.randomUUID();
     const path = `${base}/maintenance-jobs/${selected.id}/evidence`;
-    const queue = () =>
-      queueEvidenceUpload({
-        scope: {
-          organizationId: organization.id,
-          workflow: "evidence",
-          resourceId: `${selected.id}:${kind}`,
-        },
-        path,
-        idempotencyKey: key,
-        binary: true,
-        contentType: file.type,
-        fields: { "header:X-Evidence-Kind": kind },
-        files: [{ field: "original", file }],
-      });
+    const queued = await queueEvidenceUpload({
+      scope: {
+        organizationId: organization.id,
+        workflow: "evidence",
+        resourceId: `${selected.id}:${kind}`,
+      },
+      path,
+      idempotencyKey: key,
+      binary: true,
+      contentType: file.type,
+      fields: { "header:X-Evidence-Kind": kind },
+      files: [{ field: "original", file }],
+    });
     try {
       if (!navigator.onLine) {
-        await queue();
         setError("Photograph saved on this device and waiting to upload.");
         return;
       }
@@ -217,10 +216,10 @@ export function Maintenance({ organization }: { organization: Membership }) {
         },
         body: file,
       });
+      await confirmOfflineRecord(queued.id, key);
       await load();
     } catch (cause) {
       if (cause instanceof TypeError) {
-        await queue();
         setError("Upload interrupted. Photograph is waiting on this device.");
         return;
       }

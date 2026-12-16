@@ -60,6 +60,10 @@ export function QrWorkflow({
     identificationProof?: string;
     method: "qr_scan" | "manual_reference";
   } | null>(null);
+  const [restoredObservation, setRestoredObservation] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
   const [message, setMessage] = useState("");
   const [scanning, setScanning] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
@@ -89,6 +93,12 @@ export function QrWorkflow({
           );
           setMessage(
             "Locally captured identifier restored. It is not server-authorized until you identify it online.",
+          );
+        }
+        if (draft?.payload.inventoryId) {
+          setRestoredObservation(draft.payload);
+          setMessage(
+            "Complete local observation restored. Identify the asset again online before submission.",
           );
         }
       })
@@ -161,6 +171,8 @@ export function QrWorkflow({
         contextType,
         contextId,
       });
+      if (restoredObservation?.inventoryId !== value.inventoryId)
+        setRestoredObservation(null);
       setIdentified({ ...value, method: "qr_scan" });
       setMessage(
         "Asset identified. This does not by itself prove presence, authenticity or function.",
@@ -192,6 +204,7 @@ export function QrWorkflow({
           serialComparison: String(data.get("serialComparison")),
           functionalResult: String(data.get("functionalResult")),
           conditionNote: String(data.get("conditionNote") || ""),
+          evidenceRefs: data.getAll("evidenceRef").map(String),
         },
         null,
       );
@@ -220,6 +233,7 @@ export function QrWorkflow({
       idempotencyKey: crypto.randomUUID(),
     });
     setIdentified(null);
+    setRestoredObservation(null);
     setPayload("");
     await discardOfflineDraft({
       organizationId,
@@ -303,13 +317,15 @@ export function QrWorkflow({
             </button>
             <button
               className="text-button"
-              onClick={() =>
+              onClick={() => {
+                if (restoredObservation?.inventoryId !== item.id)
+                  setRestoredObservation(null);
                 setIdentified({
                   inventoryId: item.id,
                   name: item.name,
                   method: "manual_reference",
-                })
-              }
+                });
+              }}
             >
               Record by reference
             </button>
@@ -364,11 +380,18 @@ export function QrWorkflow({
         </button>
       </form>
       {identified && (
-        <form className="qr-verification" onSubmit={submit}>
+        <form
+          className="qr-verification"
+          onSubmit={submit}
+          key={`${identified.inventoryId}:${String(restoredObservation?.savedAt ?? "current")}`}
+        >
           <h6>{identified.name}</h6>
           <label>
             Presence
-            <select name="presence">
+            <select
+              name="presence"
+              defaultValue={String(restoredObservation?.presence ?? "present")}
+            >
               <option value="present">Present</option>
               <option value="present_damaged">Present with damage</option>
               <option value="present_faulty">Present but faulty</option>
@@ -380,7 +403,12 @@ export function QrWorkflow({
           </label>
           <label>
             Label integrity
-            <select name="labelIntegrity">
+            <select
+              name="labelIntegrity"
+              defaultValue={String(
+                restoredObservation?.labelIntegrity ?? "intact",
+              )}
+            >
               <option value="intact">Intact</option>
               <option value="damaged">Damaged</option>
               <option value="suspected_replacement">
@@ -391,7 +419,12 @@ export function QrWorkflow({
           </label>
           <label>
             Serial comparison
-            <select name="serialComparison">
+            <select
+              name="serialComparison"
+              defaultValue={String(
+                restoredObservation?.serialComparison ?? "not_checked",
+              )}
+            >
               <option value="not_checked">Not checked</option>
               <option value="matched">Matched</option>
               <option value="mismatched">Mismatched</option>
@@ -400,7 +433,12 @@ export function QrWorkflow({
           </label>
           <label>
             Functional check
-            <select name="functionalResult">
+            <select
+              name="functionalResult"
+              defaultValue={String(
+                restoredObservation?.functionalResult ?? "not_checked",
+              )}
+            >
               <option value="not_checked">Not checked</option>
               <option value="passed">Passed</option>
               <option value="failed">Failed</option>
@@ -408,7 +446,11 @@ export function QrWorkflow({
           </label>
           <label>
             Condition note
-            <textarea name="conditionNote" maxLength={1000} />
+            <textarea
+              name="conditionNote"
+              maxLength={1000}
+              defaultValue={String(restoredObservation?.conditionNote ?? "")}
+            />
           </label>
           <fieldset>
             <legend>Existing authorized evidence</legend>
@@ -419,6 +461,12 @@ export function QrWorkflow({
                     type="checkbox"
                     name="evidenceRef"
                     value={`${option.type}:${option.id}`}
+                    defaultChecked={
+                      Array.isArray(restoredObservation?.evidenceRefs) &&
+                      restoredObservation.evidenceRefs.includes(
+                        `${option.type}:${option.id}`,
+                      )
+                    }
                   />
                   {option.label.replaceAll("_", " ")} · received{" "}
                   {new Date(option.serverReceivedAt).toLocaleString()}

@@ -36,7 +36,9 @@ export function OfflineStatus({ organizationId }: { organizationId: string }) {
     window.addEventListener("online", onlineHandler);
     window.addEventListener("offline", offlineHandler);
     const unsubscribe = subscribeOfflineStatus(() => void refresh());
-    void refresh();
+    void (online
+      ? synchronizeOfflineQueue(organizationId).then(refresh)
+      : refresh());
     return () => {
       window.removeEventListener("online", onlineHandler);
       window.removeEventListener("offline", offlineHandler);

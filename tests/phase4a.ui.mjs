@@ -163,7 +163,7 @@ const offlineContext = await browser.newContext({
 await offlineContext.addCookies([
   { name: cleanerCookieName, value: cleanerCookieValue, url: origin },
 ]);
-const offlinePage = await offlineContext.newPage();
+let offlinePage = await offlineContext.newPage();
 await offlinePage.goto(`${origin}/?organization=${organizationId}`, {
   waitUntil: "networkidle",
 });
@@ -188,6 +188,9 @@ if (await cameraButton.count()) {
 }
 await offlinePage.waitForFunction(
   () => !globalThis.document.querySelector('input[type="checkbox"]')?.disabled,
+);
+await offlinePage.waitForFunction(() =>
+  Boolean(globalThis.navigator.serviceWorker?.controller),
 );
 const restartPage = await offlineContext.newPage();
 await restartPage.goto(`${origin}/`, { waitUntil: "domcontentloaded" });
@@ -256,9 +259,30 @@ assert.equal(
   true,
 );
 await restartPage.close();
+await offlinePage.close();
+offlinePage = await offlineContext.newPage();
+offlinePage.on("request", (request) => {
+  if (request.url().includes("/api/")) fieldApiRequests += 1;
+});
+const offlineShellResponse = await offlinePage.goto(`${origin}/`, {
+  waitUntil: "domcontentloaded",
+});
+assert.equal(offlineShellResponse?.status(), 200);
+assert.match(await offlinePage.title(), /StayProof/);
+assert.equal(await indexedRecordCount("drafts"), 1);
 const recoveryStartedAt = Date.now();
 await offlineContext.setOffline(false);
 await offlinePage.waitForFunction(() => globalThis.navigator.onLine);
+await offlinePage.reload({ waitUntil: "networkidle" });
+await offlinePage
+  .getByRole("button", { name: "Cleaning", exact: true })
+  .click();
+await offlinePage
+  .locator(".job-list > button")
+  .filter({ hasText: "Suite 4" })
+  .first()
+  .click();
+await offlinePage.locator(".job-detail").waitFor();
 await offlinePage
   .getByRole("button", { name: "Retry synchronization" })
   .click();

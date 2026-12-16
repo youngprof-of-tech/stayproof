@@ -17,10 +17,12 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Membership } from "../api/organizations";
 import { QrWorkflow } from "./QrWorkflow";
 import {
+  confirmOfflineRecord,
   discardOfflineDraft,
   offlineQueueSummary,
   queueEvidenceUpload,
   queueJsonMutation,
+  listOfflineDrafts,
   readOfflineDraft,
   saveOfflineDraft,
   synchronizeOfflineQueue,
@@ -214,13 +216,24 @@ export function Cleaning({ organization }: { organization: Membership }) {
         localStorage.removeItem(legacyKey);
       }
     }
-    const draft = await readOfflineDraft(scope);
+    const legacyDraft = await readOfflineDraft(scope);
+    const drafts = [
+      ...(legacyDraft ? [legacyDraft] : []),
+      ...(await listOfflineDrafts({
+        organizationId: organization.id,
+        workflow: "cleaning",
+        resourcePrefix: `${id}:`,
+      })),
+    ];
     setSelected(
-      draft
+      drafts.length
         ? {
             ...detail,
-            items: detail.items.map((item) =>
-              item.id === draft.payload.itemId
+            items: detail.items.map((item) => {
+              const draft = drafts.find(
+                (candidate) => candidate.payload.itemId === item.id,
+              );
+              return draft
                 ? {
                     ...item,
                     completed: draft.payload.completed ? 1 : 0,
@@ -229,12 +242,12 @@ export function Cleaning({ organization }: { organization: Membership }) {
                     exceptionNote:
                       String(draft.payload.exceptionNote ?? "") || undefined,
                   }
-                : item,
-            ),
+                : item;
+            }),
           }
         : detail,
     );
-    setSyncState(draft ? "local" : "synced");
+    setSyncState(drafts.length ? "local" : "synced");
     setMode("list");
   }
 
@@ -277,7 +290,7 @@ export function Cleaning({ organization }: { organization: Membership }) {
     const scope = {
       organizationId: organization.id,
       workflow: "cleaning" as const,
-      resourceId: selected.id,
+      resourceId: `${selected.id}:${item.id}`,
     };
     const draft = {
       itemId: item.id,
@@ -368,11 +381,20 @@ export function Cleaning({ organization }: { organization: Membership }) {
       summary = await offlineQueueSummary(organization.id);
     }
     if (summary.pending || summary.conflicts) return setSyncState("local");
-    await discardOfflineDraft({
+    const drafts = await listOfflineDrafts({
       organizationId: organization.id,
       workflow: "cleaning",
-      resourceId: selected.id,
+      resourcePrefix: `${selected.id}:`,
     });
+    await Promise.all(
+      drafts.map((draft) =>
+        discardOfflineDraft({
+          organizationId: draft.organizationId,
+          workflow: draft.workflow,
+          resourceId: draft.resourceId,
+        }),
+      ),
+    );
     setSyncState("synced");
     await open(selected.id);
   }
@@ -395,6 +417,7 @@ export function Cleaning({ organization }: { organization: Membership }) {
       [item.id]: { state: "preparing", progress: 0 },
     }));
     let prepared: [File, File] | null = null;
+    let queued: Awaited<ReturnType<typeof queueEvidenceUpload>> | null = null;
     const uploadKey = crypto.randomUUID();
     try {
       prepared = await Promise.all([
@@ -402,6 +425,38 @@ export function Cleaning({ organization }: { organization: Membership }) {
         imageVariant(file, 1600, false),
       ]);
       const [thumbnail, display] = prepared;
+      queued = await queueEvidenceUpload({
+        scope: {
+          organizationId: organization.id,
+          workflow: "evidence",
+          resourceId: `${selected.id}:${item.id}`,
+        },
+        path: `/api/organizations/${encodeURIComponent(organization.id)}/cleaning-jobs/${selected.id}/evidence`,
+        idempotencyKey: uploadKey,
+        fields: {
+          stage: item.stage,
+          jobItemId: item.id,
+          ...(file.lastModified
+            ? { deviceCapturedAt: new Date(file.lastModified).toISOString() }
+            : {}),
+          captureOffset: String(-new Date().getTimezoneOffset()),
+        },
+        files: [
+          { field: "original", file },
+          { field: "thumbnail", file: thumbnail },
+          { field: "display", file: display },
+        ],
+      });
+      if (!navigator.onLine) {
+        setUploads((current) => ({
+          ...current,
+          [item.id]: { state: "waiting", progress: 0 },
+        }));
+        setNotice(
+          "Photograph saved privately on this device and waiting to upload.",
+        );
+        return;
+      }
       const form = new FormData();
       form.append("original", file);
       form.append("thumbnail", thumbnail);
@@ -452,6 +507,7 @@ export function Cleaning({ organization }: { organization: Membership }) {
         };
         xhr.send(form);
       });
+      await confirmOfflineRecord(queued.id, uploadKey);
       setUploads((current) => ({
         ...current,
         [item.id]: { state: "confirmed", progress: 100 },
@@ -463,29 +519,6 @@ export function Cleaning({ organization }: { organization: Membership }) {
         (!navigator.onLine ||
           (reason instanceof Error && reason.message.includes("interrupted")))
       ) {
-        const [thumbnail, display] = prepared;
-        await queueEvidenceUpload({
-          scope: {
-            organizationId: organization.id,
-            workflow: "evidence",
-            resourceId: `${selected.id}:${item.id}`,
-          },
-          path: `/api/organizations/${encodeURIComponent(organization.id)}/cleaning-jobs/${selected.id}/evidence`,
-          idempotencyKey: uploadKey,
-          fields: {
-            stage: item.stage,
-            jobItemId: item.id,
-            ...(file.lastModified
-              ? { deviceCapturedAt: new Date(file.lastModified).toISOString() }
-              : {}),
-            captureOffset: String(-new Date().getTimezoneOffset()),
-          },
-          files: [
-            { field: "original", file },
-            { field: "thumbnail", file: thumbnail },
-            { field: "display", file: display },
-          ],
-        });
         setUploads((current) => ({
           ...current,
           [item.id]: { state: "waiting", progress: 0 },
