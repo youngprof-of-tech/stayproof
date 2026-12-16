@@ -79,7 +79,6 @@ jobs:
           STAYPROOF_TEST_EMAIL_KEY: stayproof-security-integration-email-key-0001
         run: |
           npm run test:phase2
-          npm run test:phase2b
           npm run test:phase3a
           npm run test:phase3b
           npm run test:phase4a
@@ -88,13 +87,31 @@ jobs:
           npm run test:phase5a
           npm run test:phase5b
           npm run test:phase5c
-          npm run test:phase6a
           npm run test:phase6b
           npm run test:phase6c
           npm run test:phase6c:bulk
           npm run test:phase6d
           npm run test:phase6e
           npm run test:service-worker
+      - name: Run full-security email and invitation workflows
+        env:
+          STAYPROOF_TEST_ORIGIN: http://127.0.0.1:5173
+          STAYPROOF_TEST_EMAIL_KEY: stayproof-security-integration-email-key-0001
+        run: |
+          kill $(cat /tmp/stayproof-security.pid) || true
+          sed -i 's/LOCAL_AUTH_FAST_PATH=true/LOCAL_AUTH_FAST_PATH=false/' .dev.vars
+          npm run dev:local >/tmp/stayproof-full-security.log 2>&1 &
+          echo $! >/tmp/stayproof-security.pid
+          for attempt in $(seq 1 90); do
+            if curl --silent --fail http://127.0.0.1:5173/api/health >/dev/null; then
+              npm run test:phase2b
+              npm run test:phase6a
+              exit $?
+            fi
+            sleep 2
+          done
+          cat /tmp/stayproof-full-security.log
+          exit 1
       - name: Run production-like authentication controls
         run: |
           kill $(cat /tmp/stayproof-security.pid) || true
