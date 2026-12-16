@@ -99,6 +99,13 @@ jobs:
           STAYPROOF_TEST_EMAIL_KEY: stayproof-security-integration-email-key-0001
         run: |
           kill $(cat /tmp/stayproof-security.pid) || true
+          pkill -f '[w]rangler dev --port 5173' || true
+          for attempt in $(seq 1 30); do
+            if ! curl --silent --fail http://127.0.0.1:5173/api/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
           sed -i 's/LOCAL_AUTH_FAST_PATH=true/LOCAL_AUTH_FAST_PATH=false/' .dev.vars
           npm run dev:local >/tmp/stayproof-full-security.log 2>&1 &
           echo $! >/tmp/stayproof-security.pid
