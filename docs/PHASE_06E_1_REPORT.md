@@ -38,6 +38,12 @@ The earlier fresh-D1 failure was reproduced only with Wrangler 4.162.0 under the
 
 ## Release status and remaining gates
 
-GitHub commit, CI, staging backup, deployment version and live verification are appended after those actions complete. Physical Android process termination, OS storage eviction, prolonged Nigerian mobile-network interruption, large real-camera images, cleaner/technician field acceptance and product-owner acceptance remain pending and will not be inferred from automation. The existing verified-sender-domain limitation still constrains broader staging email tests.
+Implementation commit `fb04e7dc5db446af63d13fd0848bab0650ed9b5e` was pushed to PR #26. GitHub's validation run passed 121 checks and the security workflow integration run passed 31 checks.
+
+Before deployment, the existing staging D1 database was exported to the ignored local file `.wrangler/backups/stayproof-staging-pre-phase6e1-20261216-072016.sql` (88,559 bytes; SHA-256 `CA4C1BA2D38480563242E40B4AAEBA2AEBF18A361049765A01F7FEE3F04FEA6C`). The backup was restored into an isolated short-path local D1 instance: all restore commands succeeded, 95 tables were present and `PRAGMA foreign_key_check` returned no rows. Staging had no pending migrations, so none were applied. Pre-deployment counts were one user, one organization, one location, two units, four inventory records, zero cleaning jobs and one stay.
+
+The validated commit was deployed to the existing `stayproof-staging` Worker at <https://stayproof-staging.stayproof-ng.workers.dev> as version `203acfbc-75f3-47b8-bdc8-3e935883ae48`. The existing D1 database, private R2 bucket, Worker identity, URL, variables and secrets were preserved. After deployment, `/api/health` and `/offline-shell.js` returned HTTP 200, an anonymous organization request returned HTTP 401, the remote foreign-key check remained clean and every recorded data count was unchanged. A real authenticated browser reload opened the existing `The District Lekki` workspace, displayed its two apartments, three active inventory records and one pending checkout inspection, and showed no release-blocking page error. The deployed offline shell was also confirmed not to cache `/api` routes.
+
+Physical Android process termination, OS storage eviction, prolonged Nigerian mobile-network interruption, large real-camera images, cleaner/technician field acceptance and product-owner acceptance remain pending and will not be inferred from automation. The existing verified-sender-domain limitation still constrains broader staging email tests.
 
 Phase 7A has not started.
