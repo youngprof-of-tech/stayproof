@@ -80,6 +80,10 @@ Evidence records store trusted server receipt time, optional device-reported cap
 
 Offline drafts remain client-local until submission. Every mutation uses an idempotency key. The server returns the canonical result for a replay. Conflicts produce a reviewable response instead of last-write-wins replacement.
 
+Phase 6E centralizes those drafts in versioned IndexedDB stores for account-scoped drafts, queued JSON mutations, queued private media and a cross-tab synchronization lease. Synchronization is event/manual driven rather than polled. Stable idempotency keys survive lost responses; current server authorization and optimistic versions decide acceptance. See [Offline synchronization architecture](OFFLINE_SYNC_ARCHITECTURE.md).
+
+Phase 6E.1 adds renewable global and per-operation leases, startup recovery for abandoned claims, stable user-ID scoping and abort-on-identity-change. Successful operations shed sensitive local payloads immediately. A minimal service worker caches only the public shell and static assets; API data, credentials and private evidence remain network-only.
+
 ## Audit and change model
 
 Operational tables may update current state, while append-only audit events record actor, organization, scope, action, target, request correlation, server time and safe change metadata. Evidence and approved baselines use versioned corrections. High-risk requests may create a pending change reviewed by a different authorized user when policy requires it. See [Change management](CHANGE_MANAGEMENT.md).

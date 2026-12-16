@@ -2937,6 +2937,68 @@ body:has(.dashboard-shell) .workspace-card {
   gap: 1rem;
 }
 
+.offline-status {
+  align-items: center;
+  background: #fff8e7;
+  border: 1px solid #d6a642;
+  border-radius: 14px;
+  color: #493610;
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.offline-status > span,
+.offline-status button {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.4rem;
+}
+
+.offline-status small {
+  flex: 1;
+}
+
+.offline-conflicts {
+  display: grid;
+  flex-basis: 100%;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem 0 0;
+}
+
+.offline-conflicts li,
+.offline-conflicts li > span {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+
+.offline-conflicts li > span:first-child {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+@media (max-width: 520px) {
+  .offline-status {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .offline-status small {
+    flex-basis: calc(100% - 2rem);
+  }
+
+  .offline-conflicts li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .responsible-stay .section-heading {
   display: flex;
   align-items: flex-start;

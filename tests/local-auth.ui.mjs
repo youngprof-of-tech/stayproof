@@ -54,9 +54,9 @@ try {
     .waitFor();
   await page.getByLabel("Business name").fill("Local Reliability Stays");
   await page.getByRole("button", { name: "Create organization" }).click();
-  await page.getByText("Portfolio overview").waitFor();
+  await page.getByText("Operational overview").waitFor();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByText("Portfolio overview").waitFor();
+  await page.getByText("Operational overview").waitFor();
   await page.locator(".account-menu summary").click();
   await page.getByRole("button", { name: "Log out" }).click();
   await page.getByRole("heading", { name: "Welcome back" }).waitFor();
@@ -82,7 +82,7 @@ try {
   await page.getByLabel("Email address").fill(account.email);
   await page.locator('input[name="password"]').fill(replacement);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByText("Portfolio overview").waitFor();
+  await page.getByText("Operational overview").waitFor();
   assert.equal(
     await page
       .locator("html")

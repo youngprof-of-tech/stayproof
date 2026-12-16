@@ -45,4 +45,8 @@ Phase 6C and its security remediation are implemented, validated and deployed to
 
 Phase 6D development is authorized on `phase-6d/responsible-stay`. It implements a disabled-by-default Responsible Stay pilot using versioned rules, voluntary per-stay participation, manual meter observations, existing condition evidence and manager-reviewed external reward records. Operator validation, privacy/legal approval, staging deployment and human acceptance remain separately tracked and must not be inferred from implementation.
 
+Phase 6D.1 closes the independent programme-governance, consent, meter-integrity, reward-revalidation, atomic-audit, replay-authorization, aggregate-count and security-CI findings. Local validation and GitHub CI passed on commit `2e09090`; human acceptance remains separate.
+
+Phase 6E is implemented on `phase-6e/offline-field-reliability` as a portable IndexedDB draft/evidence queue for supported field workflows. Automated browser simulation is not physical low-end Android acceptance. GitHub, staging and human statuses are recorded separately in the Phase 6E report and release checklist.
+
 The approved sequence after closure is Phase 6B evidence privacy, retention and export; Phase 6C QR asset identification; Phase 6D optional Responsible Stay validation; Phase 6E offline reliability; Phase 7A production readiness; Phase 7B Guard Lite simulation; and Phase 7C physical hardware integration. QR labels reuse permanent inventory identities and scanning is not conclusive proof that an asset is physically present. Responsible Stay excludes an internal wallet, automatic transfers and booking-platform scope. No later phase is authorized by this roadmap entry alone.

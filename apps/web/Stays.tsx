@@ -12,6 +12,14 @@ import {
 import type { Membership } from "../api/organizations";
 import { imageVariant } from "./Cleaning";
 import { QrWorkflow } from "./QrWorkflow";
+import {
+  confirmOfflineRecord,
+  discardOfflineDraft,
+  queueEvidenceUpload,
+  queueJsonMutation,
+  listOfflineDrafts,
+  saveOfflineDraft,
+} from "./offline";
 
 type Stay = {
   id: string;
@@ -209,12 +217,30 @@ export function Stays({ organization }: { organization: Membership }) {
     setComparison(null);
   }
   async function openInspection(stayId: string, inspectionId: string) {
-    setInspection(
-      await call<Inspection>(
-        organization.id,
-        `stays/${stayId}/inspections/${inspectionId}`,
-      ),
+    const detail = await call<Inspection>(
+      organization.id,
+      `stays/${stayId}/inspections/${inspectionId}`,
     );
+    const drafts = await listOfflineDrafts({
+      organizationId: organization.id,
+      workflow: "stay_inspection",
+      resourcePrefix: `${inspectionId}:`,
+    });
+    setInspection({
+      ...detail,
+      items: detail.items.map((item) => {
+        const draft = drafts.find(
+          (candidate) => candidate.payload.inspectionItemId === item.id,
+        );
+        return draft
+          ? {
+              ...item,
+              condition: String(draft.payload.condition ?? item.condition),
+              notes: String(draft.payload.notes ?? item.notes ?? ""),
+            }
+          : item;
+      }),
+    });
   }
   async function openInvestigation(discrepancyId: string) {
     if (!selected) return;
@@ -244,20 +270,58 @@ export function Stays({ organization }: { organization: Membership }) {
     notes: string,
   ) {
     if (!selected || !inspection) return;
-    await call(
-      organization.id,
-      `stays/${selected.id}/inspections/${inspection.id}/observations`,
-      {
+    const scope = {
+      organizationId: organization.id,
+      workflow: "stay_inspection" as const,
+      resourceId: `${inspection.id}:${item.id}`,
+    };
+    const body = {
+      inspectionItemId: item.id,
+      condition,
+      notes: notes || undefined,
+      version: inspection.version,
+    };
+    const key = crypto.randomUUID();
+    await saveOfflineDraft(scope, body, inspection.version);
+    const path = `/api/organizations/${encodeURIComponent(organization.id)}/stays/${selected.id}/inspections/${inspection.id}/observations`;
+    if (!navigator.onLine) {
+      await queueJsonMutation({
+        scope,
+        path,
         method: "POST",
-        key: crypto.randomUUID(),
-        data: {
-          inspectionItemId: item.id,
-          condition,
-          notes: notes || undefined,
-          version: inspection.version,
+        body,
+        baseVersion: inspection.version,
+        idempotencyKey: key,
+      });
+      setNotice(
+        "Inspection observation saved on this device and waiting to synchronize.",
+      );
+      return;
+    }
+    try {
+      await call(
+        organization.id,
+        `stays/${selected.id}/inspections/${inspection.id}/observations`,
+        {
+          method: "POST",
+          key,
+          data: body,
         },
-      },
-    );
+      );
+      await discardOfflineDraft(scope);
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      await queueJsonMutation({
+        scope,
+        path,
+        method: "POST",
+        body,
+        baseVersion: inspection.version,
+        idempotencyKey: key,
+      });
+      setNotice("Connection interrupted. Observation saved on this device.");
+      return;
+    }
     await openInspection(selected.id, inspection.id);
   }
   async function uploadInspectionPhoto(item: InspectionItem, file: File) {
@@ -277,20 +341,51 @@ export function Stays({ organization }: { organization: Membership }) {
         new Date(file.lastModified).toISOString(),
       );
     form.append("captureOffset", String(-new Date().getTimezoneOffset()));
-    const response = await fetch(
-      `/api/organizations/${encodeURIComponent(organization.id)}/stays/${selected.id}/inspections/${inspection.id}/evidence`,
-      {
-        method: "POST",
-        headers: { "Idempotency-Key": crypto.randomUUID() },
-        body: form,
+    const path = `/api/organizations/${encodeURIComponent(organization.id)}/stays/${selected.id}/inspections/${inspection.id}/evidence`;
+    const key = crypto.randomUUID();
+    const queued = await queueEvidenceUpload({
+      scope: {
+        organizationId: organization.id,
+        workflow: "evidence",
+        resourceId: `${inspection.id}:${item.id}`,
       },
-    );
+      path,
+      idempotencyKey: key,
+      fields: {
+        observationId: item.observationId!,
+        ...(file.lastModified
+          ? { deviceCapturedAt: new Date(file.lastModified).toISOString() }
+          : {}),
+        captureOffset: String(-new Date().getTimezoneOffset()),
+      },
+      files: [
+        { field: "original", file },
+        { field: "thumbnail", file: thumbnail },
+        { field: "display", file: display },
+      ],
+    });
+    if (!navigator.onLine) {
+      setNotice(
+        "Inspection photograph saved on this device and waiting to upload.",
+      );
+      return;
+    }
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Idempotency-Key": key },
+      body: form,
+    }).catch(() => {
+      setNotice("Upload interrupted. Photograph is waiting on this device.");
+      return null;
+    });
+    if (!response) return;
     if (!response.ok) {
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
       };
       throw new Error(body.error ?? "Photo upload failed.");
     }
+    await confirmOfflineRecord(queued.id, key);
     await openInspection(selected.id, inspection.id);
   }
   useEffect(() => {

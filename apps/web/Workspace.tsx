@@ -40,8 +40,14 @@ import { Maintenance } from "./Maintenance";
 import { OwnerViewer } from "./OwnerViewer";
 import { Team } from "./Team";
 import { ResponsibleStay } from "./ResponsibleStay";
+import { OfflineStatus } from "./OfflineStatus";
+import {
+  configureOfflineIdentity,
+  offlineQueueSummary,
+  purgeOfflineAccount,
+} from "./offline";
 
-type User = { name: string; email: string; emailVerified: boolean };
+type User = { id: string; name: string; email: string; emailVerified: boolean };
 type AuthView =
   | "signin"
   | "register"
@@ -164,6 +170,15 @@ export function Workspace() {
   );
   const [invitationPreview, setInvitationPreview] =
     useState<InvitationPreview | null>(null);
+
+  useEffect(() => {
+    void configureOfflineIdentity(user?.id ?? null);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator)
+      void navigator.serviceWorker.register("/offline-shell.js");
+  }, []);
 
   const destination: WorkspaceDestination = team
     ? "team"
@@ -906,6 +921,15 @@ export function Workspace() {
                     disabled={busy}
                     onClick={() =>
                       void run(async () => {
+                        const local = await offlineQueueSummary();
+                        if (
+                          (local.pending || local.conflicts) &&
+                          !window.confirm(
+                            `${local.pending + local.conflicts} unsynchronized item${local.pending + local.conflicts === 1 ? "" : "s"} will be removed from this device if you log out. Synchronize or review them first unless you intend to discard this work. Continue?`,
+                          )
+                        )
+                          return;
+                        await purgeOfflineAccount();
                         await api("auth/sign-out", {});
                         setUser(null);
                         setActive(null);
@@ -922,6 +946,7 @@ export function Workspace() {
                 </div>
               </details>
             </div>
+            {active && <OfflineStatus organizationId={active.id} />}
             {error && (
               <p role="alert" className="alert error-alert">
                 {error}

@@ -51,6 +51,12 @@ Successful lookup returns a separate short-lived, one-time identification proof 
 
 QR idempotency rechecks current authorization before replay and compares a canonical request fingerprint. Label and manager-review transitions use conditional transactional batches so a lost race cannot append a successful-looking audit event. Submitters cannot approve their own QR observations. Reports independently join observations back to the correct cleaning unit, maintenance asset or stay-inspection apartment, and Owner Viewer snapshots retain an explicit allowlist that excludes actor identity, notes and internal workflow identifiers.
 
+## Device-local field data
+
+IndexedDB is sensitive device storage, not trusted infrastructure. Records are scoped to a hashed account identity, organization, workflow and resource. Logout purges the current account's drafts and media; switching accounts cannot enumerate another account's records. Authentication material, downloaded private evidence, guest personal data and QR grant secrets are excluded. A disconnected device cannot receive remote deletion or revocation, so every sync rechecks current session, tenant, assignment and resource state before acceptance. See [Offline synchronization architecture](OFFLINE_SYNC_ARCHITECTURE.md).
+
+Phase 6E.1 uses a hash of the stable authenticated user ID rather than email. Synchronization revalidates the server session before work, before every operation and after every response. Account changes abort active requests; claim-owner and identity-generation checks prevent late responses from recreating purged records. Cross-tab leases and operation claims renew during slow uploads. Cache Storage excludes APIs, sessions and evidence; confirmed IndexedDB evidence Blobs are deleted immediately.
+
 ## Responsible Stay controls
 
 Responsible Stay is disabled by default and available only to server-authorized managers. Rule changes create immutable versions, and each participating stay references the version disclosed at participation. Reliable meter readings require an existing private stay-inspection photograph; shared meters, outages, generator operation, missing or disputed readings remain undetermined.

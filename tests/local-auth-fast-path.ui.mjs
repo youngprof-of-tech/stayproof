@@ -40,14 +40,14 @@ try {
 
   await page.getByLabel("Business name").fill("Fast Path Browser Stays");
   await page.getByRole("button", { name: "Create organization" }).click();
-  await page.getByText("Portfolio overview").waitFor();
+  await page.getByText("Operational overview").waitFor();
   await page.locator(".account-menu summary").click();
   await page.getByRole("button", { name: "Log out" }).click();
   await page.getByRole("heading", { name: "Welcome back" }).waitFor();
   await page.getByLabel("Email address").fill(account.email);
   await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByText("Portfolio overview").waitFor();
+  await page.getByText("Operational overview").waitFor();
   assert.equal(
     await page
       .locator("html")

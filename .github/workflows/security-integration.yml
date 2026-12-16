@@ -5,6 +5,9 @@ on:
     paths:
       - "apps/api/**"
       - "apps/web/**"
+      - "public/offline-shell.js"
+      - "package.json"
+      - "package-lock.json"
       - "migrations/**"
       - "tests/phase4a.smoke.mjs"
       - "tests/phase4b.smoke.mjs"
@@ -15,6 +18,9 @@ on:
       - "tests/phase6c.smoke.mjs"
       - "tests/phase6c-bulk.mjs"
       - "tests/phase6d.smoke.mjs"
+      - "tests/phase6e.test.ts"
+      - "tests/phase4a.ui.mjs"
+      - "tests/phase6e.ui.mjs"
       - ".github/workflows/security-integration.yml"
   push:
     branches:
@@ -22,6 +28,7 @@ on:
       - phase-6b/evidence-privacy-export
       - phase-6c/qr-asset-verification
       - phase-6d/responsible-stay
+      - phase-6e/offline-field-reliability
 
 permissions:
   contents: read
@@ -78,6 +85,7 @@ jobs:
           npm run test:phase6c
           npm run test:phase6c:bulk
           npm run test:phase6d
+          npm run test:phase6e
       - name: Shutdown isolated Worker
         if: always()
         run: |
