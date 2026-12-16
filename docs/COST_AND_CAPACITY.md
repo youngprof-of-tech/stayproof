@@ -17,6 +17,8 @@ Track API peaks, D1 rows/writes/latency, storage growth, processing failures, eg
 
 Before 5,000 users, load-test scoped lists, job queues and migration time. Before evidence production, test concurrency, processing recovery and storage budget. Before 20,000 users, revisit write contention, hot organizations, projection lag, backup time and PostgreSQL migration triggers.
 
+Phase 7A.1's local readiness-query samples sustained 26.64 requests/second at concurrency 10 and 57.04 requests/second at concurrency 50 with no HTTP errors, but p95 rose from 512 ms to 1,434 ms. They do not measure authenticated workflows, Cloudflare CPU/memory or D1 row counts and therefore do not establish 5,000-user capacity. See [load testing](LOAD_TEST_REPORT.md) and the [cost model](SCALABILITY_AND_COST_MODEL.md).
+
 # Phase 6B report cost boundary
 
 Each new snapshot adds one private R2 PDF plus bounded D1 metadata/events; a download adds one R2 read. Idempotency avoids repeat writes. Generation is limited to 20 reports per actor/hour, 12 embedded images and 10 MiB output. Local text-dominant samples were about 2.5 KiB and generally generated in roughly 0.1–0.5 seconds, but representative image-heavy CPU, memory, concurrency and storage testing remains a Phase 7A gate. No 5,000/20,000-user capacity claim is inferred from these local measurements.

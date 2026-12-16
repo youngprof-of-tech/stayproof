@@ -1,0 +1,25 @@
+{
+  "generatedAt": "2026-12-16T16:59:40.423Z",
+  "target": "http://127.0.0.1:5173/api/health",
+  "requests": 2500,
+  "concurrency": 50,
+  "durationMs": 43826.08,
+  "throughputPerSecond": 57.04,
+  "successRate": 1,
+  "statuses": {
+    "200": 2500
+  },
+  "latencyMs": {
+    "minimum": 346.83,
+    "p50": 794.85,
+    "p95": 1433.99,
+    "p99": 1632.02,
+    "maximum": 1756.56
+  },
+  "responseBytes": 37500,
+  "limitations": [
+    "Client-observed timings include local network and runtime overhead.",
+    "D1 row reads/writes, Worker CPU and memory require provider telemetry.",
+    "This runner does not establish fleet capacity or a 5000-user claim."
+  ]
+}

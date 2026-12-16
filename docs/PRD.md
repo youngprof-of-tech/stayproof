@@ -114,6 +114,8 @@ Phase 6D adds an optional, disabled-by-default Responsible Stay pilot to existin
 
 Phase 6E adds device-local reliability for field observations and pending private uploads. Device-only work is labelled explicitly and never treated as a server submission. The server remains authoritative for current access, assignment, workflow state, asset placement, QR label status, final submission and approval. Conflicts are retained for review; stale device data never silently overwrites operational history.
 
+Phase 7A is split into domain-independent technical readiness (7A.1) and product-owner/external operational acceptance (7A.2). A custom domain is not required to audit security, validate migrations and recovery, measure local/staging capacity, prepare monitoring or produce deployment runbooks. Domain purchase, DNS, verified external email, legal/privacy approval, physical field testing and commercial authorization remain 7A.2 gates and cannot be inferred from automation.
+
 ## Product-level acceptance gates
 
 - Automated tests deny cross-organization, unauthorized cross-location and unauthorized job access for supported roles.

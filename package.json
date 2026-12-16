@@ -51,7 +51,9 @@
     "test:phase6d": "node --test tests/phase6d.smoke.mjs",
     "test:phase6d:ui": "node tests/phase6d.ui.mjs",
     "test:phase6e": "node --experimental-strip-types --test tests/phase6e.test.ts",
-    "test:phase6e:ui": "node tests/phase6e.ui.mjs"
+    "test:phase6e:ui": "node tests/phase6e.ui.mjs",
+    "test:service-worker": "node --experimental-strip-types --test tests/service-worker.test.ts",
+    "test:load": "node scripts/load-test.mjs"
   },
   "dependencies": {
     "@zxing/browser": "^0.1.5",

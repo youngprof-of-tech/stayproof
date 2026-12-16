@@ -57,6 +57,8 @@ IndexedDB is sensitive device storage, not trusted infrastructure. Records are s
 
 Phase 6E.1 uses a hash of the stable authenticated user ID rather than email. Synchronization revalidates the server session before work, before every operation and after every response. Account changes abort active requests; claim-owner and identity-generation checks prevent late responses from recreating purged records. Cross-tab leases and operation claims renew during slow uploads. Cache Storage excludes APIs, sessions and evidence; confirmed IndexedDB evidence Blobs are deleted immediately.
 
+Phase 7A.1 makes the Cache Storage boundary explicit: only navigations and enumerated public asset paths are intercepted, and responses marked `private` or `no-store` are never stored. API responses carry no-store, framing, MIME-sniffing, referrer, resource and permissions protections. Production telemetry must exclude request bodies, query strings, email addresses, bearer/session/QR tokens, guest information, private object keys and evidence metadata.
+
 ## Responsible Stay controls
 
 Responsible Stay is disabled by default and available only to server-authorized managers. Rule changes create immutable versions, and each participating stay references the version disclosed at participation. Reliable meter readings require an existing private stay-inspection photograph; shared meters, outages, generator operation, missing or disputed readings remain undetermined.
