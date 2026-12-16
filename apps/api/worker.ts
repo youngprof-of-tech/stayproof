@@ -123,10 +123,19 @@ interface Env {
   INVITATION_EMAIL_ENABLED?: string;
 }
 
+const apiSecurityHeaders = {
+  "Cache-Control": "no-store",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+} as const;
+
 function json(body: unknown, status = 200) {
   return Response.json(body, {
     status,
-    headers: { "Cache-Control": "no-store" },
+    headers: apiSecurityHeaders,
   });
 }
 
@@ -493,7 +502,8 @@ export default {
           );
         }
         const result = new Response(response.body, response);
-        result.headers.set("Cache-Control", "no-store");
+        for (const [name, value] of Object.entries(apiSecurityHeaders))
+          result.headers.set(name, value);
         return result;
       }
 

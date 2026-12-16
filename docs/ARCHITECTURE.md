@@ -84,6 +84,8 @@ Phase 6E centralizes those drafts in versioned IndexedDB stores for account-scop
 
 Phase 6E.1 adds renewable global and per-operation leases, startup recovery for abandoned claims, stable user-ID scoping and abort-on-identity-change. Successful operations shed sensitive local payloads immediately. A minimal service worker caches only the public shell and static assets; API data, credentials and private evidence remain network-only.
 
+Phase 7A.1 narrows that service worker to an explicit navigation/public-asset allowlist and rejects private/no-store responses. Deployment assets declare security and immutable-cache headers separately from API no-store headers. Capacity tooling is intentionally external to domain services, and production monitoring consumes provider metrics without placing guest data, tokens, QR payloads or evidence identifiers in logs.
+
 ## Audit and change model
 
 Operational tables may update current state, while append-only audit events record actor, organization, scope, action, target, request correlation, server time and safe change metadata. Evidence and approved baselines use versioned corrections. High-risk requests may create a pending change reviewed by a different authorized user when policy requires it. See [Change management](CHANGE_MANAGEMENT.md).
@@ -93,6 +95,8 @@ Operational tables may update current state, while append-only audit events reco
 Cloudflare is the initial adapter set, not a domain dependency. D1 free-tier constraints do not define the architecture. Separate development, staging and production bindings. Use version-controlled migrations, staged indexes and backward-compatible expand/migrate/contract releases.
 
 PostgreSQL migration replaces repositories and migrations while preserving domain IDs, API contracts and authentication continuity. Private file keys remain provider-neutral. Future Guard Lite ingestion enters through a device-event adapter, validates device identity and emits normalized observations linked to existing assets.
+
+The practical cutover is expand/export/import/verify/switch: freeze writes, export a consistent D1 snapshot and R2 inventory, create PostgreSQL tables in dependency order, import stable IDs and UTC timestamps, rebuild indexes, verify counts/foreign keys/tenant samples/digests, dual-read in a controlled staging window, then switch repository bindings. PostgreSQL transactions and optional row-level security strengthen—but never replace—application authorization. DNS and authentication continuity require a separately approved cutover and rollback window.
 
 Authentication remains an edge adapter: Better Auth owns tokens and sessions, while `TransactionalEmailProvider` and the Turnstile validation service expose standard TypeScript/Web contracts. The Worker supplies D1, Resend and `waitUntil`; application and portfolio rules do not import those providers.
 
